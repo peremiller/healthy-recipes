@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { RECIPE_VISUAL_MANIFEST, recipeVisualSignature, resolveRecipeVisual } from "../lib/recipe-photos.mjs";
-import { SENIOR_RECIPE_DEFINITIONS, isCuratedSeniorRecipe } from "../lib/senior-recipes.mjs";
+import { ALL_SENIOR_RECIPES, isCuratedSeniorRecipe } from "../lib/senior-recipes.mjs";
 import { REVIEWED_VISUAL_METHOD_VARIANTS } from "../lib/recipe-visual-variants.mjs";
 
 const storage = new Map();
@@ -18,7 +18,7 @@ globalThis.document = {
 };
 await import("../app.js?test=recipe-visual-audit");
 const allRecipes = JSON.parse(storage.get("nourishplan.v2")).recipes;
-assert.equal(allRecipes.length, 152 + SENIOR_RECIPE_DEFINITIONS.length);
+assert.equal(allRecipes.length, 152 + ALL_SENIOR_RECIPES.length);
 const recipes = allRecipes.filter(item => !isCuratedSeniorRecipe(item));
 for (const item of allRecipes.filter(isCuratedSeniorRecipe)) {
   assert.equal(resolveRecipeVisual(item).src, null, "new recipes must not reuse unrelated images");

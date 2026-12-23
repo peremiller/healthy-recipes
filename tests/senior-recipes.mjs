@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { SENIOR_RECIPE_DEFINITIONS, isCuratedSeniorRecipe, refluxConsiderations } from "../lib/senior-recipes.mjs";
+import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, ALL_SENIOR_RECIPES, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations } from "../lib/senior-recipes.mjs";
 import { containsCitrus } from "../lib/citrus-free.mjs";
 import { fillRollingMealPlan, isPlannerRecipeAllowed, isAutomaticMealCandidate } from "../lib/meal-plan.mjs";
 import { resolveRecipeVisual } from "../lib/recipe-photos.mjs";
@@ -28,13 +28,13 @@ globalThis.document={title:"",addEventListener(){},body:{classList:{add(){},remo
 let serial=0;
 async function load(){await import("../app.js?senior-test="+serial++);return JSON.parse(storage.get("nourishplan.v2"));}
 const fresh=await load();
-assert.equal(fresh.recipes.length,188);
+assert.equal(fresh.recipes.length,212);
 const newRecipes=fresh.recipes.filter(isCuratedSeniorRecipe);
-assert.equal(newRecipes.length,36);
+assert.equal(newRecipes.length,60);
 assert.ok(newRecipes.every(r=>!resolveRecipeVisual(r).src));
-assert.match(app.innerHTML,/Vegetarian · reflux-conscious \(36\)/);
+assert.match(app.innerHTML,/Reviewed reflux-conscious \(60\)/);
 buttons['[data-recipe-collection]'][0].click();
-assert.equal((app.innerHTML.match(/class="recipe-card"/g)||[]).length,36);
+assert.equal((app.innerHTML.match(/class="recipe-card"/g)||[]).length,60);
 buttons['[data-recipe-kind]'][0].click();
 assert.equal((app.innerHTML.match(/class="recipe-card"/g)||[]).length,newRecipes.filter(r=>r.tags.includes("dessert")).length);
 assert.match(app.innerHTML,/Healthy Halo-Halo with Ube and Soy Milk/);
@@ -46,8 +46,9 @@ const date=(d)=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d
 old.plan[date(first)]={breakfast:retainedId};
 old.inventory.push({id:"test-stock",name:"custom grain",qty:7,unit:"cup"});
 storage.set("nourishplan.v2",JSON.stringify(old));const migrated=await load();
-assert.equal(migrated.recipes.length,188);
-assert.equal(migrated.plan[date(first)].breakfast,retainedId);
+assert.equal(migrated.recipes.length,212);
+assert.notEqual(migrated.plan[date(first)].breakfast,retainedId);
+assert.ok(migrated.archivedPlanSelections.some(x=>x.recipeId===retainedId));
 assert.equal(migrated.inventory.find(i=>i.id==="test-stock").qty,7);
 assert.deepEqual(await load(),migrated);
 assert.ok(migrated.recipes.some(r=>r.id===retainedId));
@@ -55,13 +56,36 @@ const sauce=migrated.recipes.find(r=>r.name==="Tomato-Free Kalabasa Tofu Pasta S
 assert.ok(!Object.values(migrated.plan).some(d=>Object.values(d).includes(sauce.id)));
 const aggressive=migrated.recipes.find(r=>r.name.includes("Accelerated 11% Cut"));
 assert.equal(isAutomaticMealCandidate(aggressive),false);
-const plan=fillRollingMealPlan({recipes:migrated.recipes,currentDate:new Date(),weeks:4}).plan;
+const plan=fillRollingMealPlan({recipes:migrated.recipes,currentDate:new Date(),weeks:4,eligible:isSeniorMealCandidate}).plan;
 assert.ok(Object.values(plan).flatMap(Object.values).every(id=>isAutomaticMealCandidate(migrated.recipes.find(r=>r.id===id))));
 window.location.pathname="/planner";await load();
-assert.doesNotMatch(app.innerHTML,/1,700 kcal|192 g · 49%|78 g · 20%/);
-assert.match(app.innerHTML,/not a daily target/);
+assert.match(app.innerHTML,/1,700 kcal/);
+assert.match(app.innerHTML,/100 g · 23.5%/);
+assert.match(app.innerHTML,/208 g · 48.9%/);
+assert.match(app.innerHTML,/52 g · 27.5%/);
+assert.match(app.innerHTML,/not a personalized calorie limit/);
 window.location.pathname="/recipes/"+newRecipes.find(r=>r.name.includes("Halo-Halo")).name.toLowerCase().replace(/[^a-z0-9]+/g,"-");
 await load();
 assert.match(app.innerHTML,/Nutrition and reflux considerations/);
 assert.match(app.innerHTML,/Original NourishPlan recipe/);
-console.log("Senior collection: 36 additions, curated and course filters, measured ingredients, trigger screening, visual safeguards, state migration, planner exclusions, source guidance and nutrition panel passed.");
+assert.equal(SENIOR_PROTEIN_RECIPES.length,24);
+for (const r of ALL_SENIOR_RECIPES) {
+  assert.ok(isCuratedSeniorRecipe(r));
+  assert.ok(!refluxConsiderations(r).some(x=>/Acidic|Coffee|Mint|Spicy|Alcohol/.test(x)),r.name);
+  if (r.tags.includes("fish")) assert.ok(r.steps.join(" ").includes("63°C"),r.name);
+  if (r.tags.includes("chicken")) assert.ok(r.steps.join(" ").includes("74°C"),r.name);
+}
+assert.ok(Object.values(migrated.plan).flatMap(Object.values).filter(Boolean).every(id=>isSeniorMealCandidate(migrated.recipes.find(r=>r.id===id))));
+const {NUTRITION_REFERENCE}=await import("../lib/nutrition-reference.mjs");
+assert.equal(NUTRITION_REFERENCE.protein*4+NUTRITION_REFERENCE.carbohydrates*4+NUTRITION_REFERENCE.fat*9,1700);
+assert.equal(newRecipes.filter(r=>r.tags.includes("fish")).length,10);
+assert.equal(newRecipes.filter(r=>r.tags.includes("chicken")).length,11);
+const edited=structuredClone(migrated);
+const id=edited.plan[date(first)].breakfast;
+edited.recipes.find(r=>r.id===id).ingredients.push({qty:1,unit:"cup",name:"tomato sauce"});
+storage.set("nourishplan.v2",JSON.stringify(edited));
+const rechecked=await load();
+assert.notEqual(rechecked.plan[date(first)].breakfast,id);
+assert.ok(rechecked.archivedPlanSelections.some(x=>x.recipeId===id));
+
+console.log("Senior collection: 60 reviewed recipes, curated and course filters, measured ingredients, trigger screening, visual safeguards, state migration, planner exclusions, source guidance and nutrition panel passed.");

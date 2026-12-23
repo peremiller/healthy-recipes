@@ -51,7 +51,7 @@ const loadState = async (label) => {
 const assertNoPancakes = (state) => {
   const excluded = new Set(state.recipes.filter((item) => !isPlannerRecipeAllowed(item)).map((item) => item.id));
   assert.ok(Object.values(state.plan).every((day) => Object.values(day || {}).every((id) => !excluded.has(id))));
-  assert.doesNotMatch(appElement.innerHTML, /Healthy Hot Pancakes|Dark Chocolate &amp; Orange Pancakes/);
+  assert.doesNotMatch(appElement.innerHTML, /data-recipe-visual="Healthy Hot Pancakes"|data-recipe-visual="Dark Chocolate &amp; Orange Pancakes"/);
 };
 const fresh = await loadState("fresh");
 assertNoPancakes(fresh);

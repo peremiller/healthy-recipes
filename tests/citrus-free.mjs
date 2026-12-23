@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { SENIOR_RECIPE_DEFINITIONS } from "../lib/senior-recipes.mjs";
+import { ALL_SENIOR_RECIPES } from "../lib/senior-recipes.mjs";
 import { containsCitrus } from "../lib/citrus-free.mjs";
 import { IMPORTED_RECIPE_DEFINITIONS } from "../lib/imported-recipes.mjs";
 import { CALENDAR_MEAL_DEFINITIONS } from "../lib/calendar-meals.mjs";
@@ -38,10 +38,10 @@ const load = async () => {
   return JSON.parse(storage.get("nourishplan.v2"));
 };
 const fresh = await load();
-assert.equal(fresh.recipes.length, 152 + SENIOR_RECIPE_DEFINITIONS.length);
+assert.equal(fresh.recipes.length, 152 + ALL_SENIOR_RECIPES.length);
 assert.ok(!containsCitrus(fresh));
-assert.match(app.innerHTML, /Apple Pear Ginger Juice/);
-assert.match(app.innerHTML, /Garlic-Herb Grilled Chicken Bowl/);
+assert.ok(fresh.recipes.some(r=>r.name==="Apple Pear Ginger Juice"));
+assert.ok(fresh.recipes.some(r=>r.name==="Garlic-Herb Grilled Chicken Bowl"));
 
 const legacy = structuredClone(fresh);
 legacy.contentVersion = 16;
