@@ -2,6 +2,8 @@
 
 import { containsCitrus, replaceCitrusInState } from "./lib/citrus-free.mjs";
 import { haversineKm } from "./lib/geo.mjs";
+import { ingredientGuidance, ingredientVisual, brandExample, GROCERY_HEALTH_SOURCE } from "./lib/grocery-guidance.mjs";
+import { EMPTY_LOCATION, STORE_AREAS, locationIsUsable, validPosition, locationFromPosition, LOCATION_TARGET_ACCURACY_METERS, LOCATION_MAX_AGE_MS } from "./lib/store-location.mjs";
 import { fillRollingMealPlan, MEAL_TYPES } from "./lib/meal-plan.mjs";
 import { diabeticAlternativeFor, isDiabeticFriendlyRecipe } from "./lib/diabetic-alternatives.mjs";
 import { createNearbyDining } from "./lib/nearby-dining.mjs";
@@ -249,7 +251,7 @@ const MEAL_VISUAL = {
   dinner: { color: "#91a5df", glow: "rgba(145, 165, 223, 0.35)" },
   snack: { color: "#e27d62", glow: "rgba(226, 125, 98, 0.35)" }
 };
-const CONTENT_VERSION = 20;
+const CONTENT_VERSION = 21;
 
 const PHOTOS = {
   oats: "https://images.unsplash.com/photo-1494390248081-4e521a5940db?auto=format&fit=crop&w=720&q=82",
@@ -1011,7 +1013,11 @@ const STORE_SOURCES = {
   robinsons: "https://www.robinsonssupermarket.com.ph/"
 };
 
+const SOUTH_STAPLES = ["rolled oats","brown rice","egg","broccoli","cabbage","carrot","cauliflower","cucumber","eggplant","green beans","sitaw","kalabasa","kamote","patola","pechay","sayote","potato","zucchini","ripe banana","ripe papaya","ripe pear","button mushrooms","fresh ginger","firm tofu","skinless chicken breast","lean ground chicken","boneless tilapia fillet","boneless bangus fillet","olive oil","bihon noodles","misua noodles","sotanghon noodles","rice flour","cornstarch","drinking water"];
 const STORES = [
+  {id:"sm-southmall",name:"SM Supermarket — Southmall",address:"SM Southmall, Alabang-Zapote Road, Las Piñas",lat:14.4333,lng:121.0106,hours:"Confirm holiday and store hours",source:"https://smmarkets.ph/store-hours",items:SOUTH_STAPLES},
+  {id:"robinsons-las-pinas",name:"Robinsons Supermarket — Las Piñas",address:"Robinsons Place Las Piñas, Alabang-Zapote Road, Talon Tres",lat:14.44361,lng:120.99861,hours:"Confirm holiday and store hours",source:"https://www.robinsonssupermarket.com.ph/find-a-store",items:SOUTH_STAPLES},
+  {id:"landers-alabang-west",name:"Landers Superstore — Alabang West",address:"Daang Hari Road, Las Piñas",lat:14.41482,lng:121.01687,hours:"Membership required · confirm hours",source:"https://www.landers.ph/store",items:SOUTH_STAPLES},
   {
     id: "marketplace-central-square",
     name: "The Marketplace — Central Square",
@@ -1101,17 +1107,12 @@ const mealViz = {
   images: new Map(),
   drag: null
 };
-let userLocation = {
-  lat: 14.552,
-  lng: 121.0487,
-  label: "Bonifacio Global City",
-  source: "fallback",
-  accuracy: null,
-  timestamp: null
-};
+let userLocation = {...EMPTY_LOCATION};
 let activeLocationRequest = null;
-const LOCATION_TARGET_ACCURACY_METERS = 25;
-const LOCATION_MAX_USABLE_ACCURACY_METERS = 250;
+let locationExpiryTimer = null;
+let locationAttempted = false;
+let locationMessage = "Choose your device location or a landmark; no default location is assumed.";
+let inventoryScope = "reviewed";
 const LOCATION_SAMPLE_WINDOW_MS = 15000;
 
 const NAV = [
@@ -1264,7 +1265,7 @@ function weekNeeds(dates = weekDates(weekOffset)) {
   dates.forEach((date) => {
     MEALS.forEach((meal) => {
       const item = recipeById(planFor(date)[meal]);
-      if (!item) return;
+      if (!item || !isCuratedSeniorRecipe(item)) return;
       item.ingredients.forEach((ingredient) => {
         const key = keyOf(ingredient.name, ingredient.unit);
         if (!map[key]) map[key] = { name: ingredient.name, unit: normUnit(ingredient.unit), need: 0 };
@@ -1294,8 +1295,8 @@ function groceryData() {
     const need = round1(weeklyNeed?.need || 0);
     const onHand = round1(have[ingredient.key] || 0);
     const planned = need > 0;
-    const coveredByInventory = planned ? onHand >= need : onHand > 0;
-    const buy = planned ? round1(Math.max(0, need - onHand)) : 1;
+    const coveredByInventory = onHand >= need;
+    const buy = round1(Math.max(0, need - onHand));
     const row = {
       ...ingredient,
       need,
@@ -1303,27 +1304,31 @@ function groceryData() {
       buy,
       planned
     };
-    (coveredByInventory ? covered : toBuy).push(row);
+    if (planned) (coveredByInventory ? covered : toBuy).push(row);
   });
   return { dates, toBuy, covered };
 }
 
 function distanceTo(store) {
-  return haversineKm(userLocation, store);
+  return locationIsUsable(userLocation) ? haversineKm(userLocation, store) : NaN;
 }
 
 function formatDistance(distance) {
   if (!Number.isFinite(distance)) return "Distance unavailable";
-  return `${distance < 10 ? distance.toFixed(2) : distance.toFixed(1)} km`;
+  return distance < 0.1 ? "~0.1 km or less" : `~${distance.toFixed(1)} km`;
 }
 
 function storeHas(store, itemName) {
-  return store.itemKeys.has(normName(itemName));
+  const n = normName(itemName);
+  const equivalents={"cooked brown rice":"brown rice","skinless chicken breast":"chicken breast","boneless salmon fillet":"salmon fillet","kamote":"sweet potato","ripe banana":"banana","fresh ginger":"ginger","fresh parsley":"fresh parsley","ripe pear":"pear","sayote":"chayote","pechay":"bok choy"};
+  return store.itemKeys.has(n) || (equivalents[n] && store.itemKeys.has(equivalents[n]));
 }
+
+function reviewedExtras() { return state.extras.filter(item => ingredientGuidance(item.name).status === "reviewed"); }
 
 function groceryItemsForCoverage() {
   const { toBuy } = groceryData();
-  return [...toBuy, ...state.extras.map((item) => ({ ...item, key: `x:${item.id}` }))];
+  return [...toBuy, ...reviewedExtras().map((item) => ({ ...item, key: `x:${item.id}` }))];
 }
 
 function storeCoverage(store) {
@@ -1350,7 +1355,7 @@ function rankedStores() {
     distance: distanceTo(store),
     coverage: storeCoverage(store)
   }));
-  if (storeSort === "nearest") return rows.sort((a, b) => a.distance - b.distance);
+  if (storeSort === "nearest") return rows.sort((a, b) => locationIsUsable(userLocation) ? a.distance - b.distance : a.name.localeCompare(b.name));
   if (storeSort === "coverage") {
     return rows.sort((a, b) => b.coverage.count - a.coverage.count || a.distance - b.distance);
   }
@@ -1372,7 +1377,7 @@ function directionsUrl(store) {
     travelmode: "driving",
     dir_action: "navigate"
   });
-  if (userLocation.source === "browser") {
+  if (locationIsUsable(userLocation)) {
     parameters.set("origin", `${userLocation.lat},${userLocation.lng}`);
   }
   return `https://www.google.com/maps/dir/?${parameters.toString()}`;
@@ -1397,7 +1402,7 @@ function routeState() {
   if (path.startsWith("/grocery/")) {
     const slug = decodeRouteSegment(path.split("/")[2] || "");
     if (slug === null) return { section: "not-found" };
-    const candidates = [...groceryData().toBuy, ...state.extras];
+    const candidates = [...groceryData().toBuy, ...reviewedExtras()];
     const item = candidates.find((candidate) => slugify(candidate.name) === slug);
     return { section: "grocery", detail: "grocery-item", item, slug };
   }
@@ -2191,19 +2196,35 @@ function renderRecipeDetail(item) {
     </div>`;
 }
 
+function ingredientImageMarkup(name) {
+  const visual = ingredientVisual(name);
+  if (!visual) return `<span class="ingredient-thumb ingredient-thumb-unavailable" role="img" aria-label="No verified illustration for ${esc(name)}">${icon("ph-image")}</span>`;
+  return `<span class="ingredient-thumb" role="img" aria-label="Illustration of ${esc(name)}" style="background-image:url('${visual.path}');background-size:400% ${visual.rows*100}%;background-position:${visual.x}% ${visual.y}%"></span>`;
+}
+function ingredientProductMarkup(item, {showName=true,showBrand=true}={}) {
+  const info = ingredientGuidance(item.name);
+  const example = brandExample(item.name);
+  const brand = String(item.brand || '').trim();
+  return `<div class="ingredient-media">${ingredientImageMarkup(item.name)}<div class="ingredient-copy">${showName?`<strong>${esc(item.name)}</strong>`:''}<span class="ingredient-status ingredient-status-${info.status}">${esc(info.label)}</span>${showBrand&&brand?`<span class="ingredient-brand">Recorded brand: ${esc(brand)} · verify label</span>`:''}${example?`<span class="ingredient-brand">Brand example: ${esc(example[0])}</span>`:info.packaged?'<span class="ingredient-brand">Any brand meeting the label criteria</span>':''}<span class="ingredient-advice">${esc(info.note)}</span></div></div>`;
+}
+function brandSourceMarkup(name) { const example=brandExample(name);return example?`<a class="ingredient-source" target="_blank" rel="noopener noreferrer" href="${esc(example[1])}">Check example label ↗</a>`:''; }
+function onHandBrandsMarkup(key) { const brands=[...new Set(state.inventory.filter(i=>keyOf(i.name,i.unit)===key&&i.qty>0&&i.brand).map(i=>String(i.brand)))];return brands.length?`<span class="ingredient-brand">Recorded on hand: ${esc(brands.join(', '))}</span>`:''; }
+function shoppingGuidance() {
+  return `<div class="shopping-guidance surface"><strong>Reflux-conscious grocery guide</strong><p>Choose plain, minimally processed ingredients, no added sugar where possible, and lower sodium and fat. Personal triggers and allergies vary. Ingredient illustrations show the food, not actual branded packaging. Brand examples are sourced options, not certifications or stock guarantees. <a href="${GROCERY_HEALTH_SOURCE}" target="_blank" rel="noopener noreferrer">GERD food guidance (NIDDK)</a>. Keep perishables chilled, choose pasteurized dairy and cook fish, eggs and chicken thoroughly. <a href="https://www.fda.gov/consumers/consumer-updates/are-you-storing-food-safely" target="_blank" rel="noopener noreferrer">Food storage guidance (FDA)</a>.</p></div>`;
+}
 function renderInventory() {
-  const items = [...state.inventory].sort((a, b) => a.name.localeCompare(b.name));
+  const all = [...state.inventory].sort((a, b) => a.name.localeCompare(b.name));
+  const reviewed = all.filter(item=>ingredientGuidance(item.name).status==='reviewed');
+  const review = all.filter(item=>ingredientGuidance(item.name).status!=='reviewed');
+  const items = inventoryScope==='reviewed'?reviewed:review;
   const actions = `<button class="button" type="button" data-new-inventory>${icon("ph-plus")} Add Item</button>`;
-  return `
-    ${heading("Inventory", "Your saved inventory is retained; the grocery list now uses only reviewed recipes. Update quantities to keep it accurate.", actions)}
-    <section class="list-surface">
-      <div class="table-head"><span>Item</span><span>Quantity</span><span></span></div>
-      ${items.length ? items.map((item) => `<div class="inventory-row">
-        <div class="item-name"><strong>${esc(item.name)}</strong><span>${item.unit ? `Measured in ${esc(item.unit)}` : "Counted by item"}</span></div>
-        <div class="quantity-controls"><button type="button" data-inventory-minus="${item.id}" aria-label="Decrease quantity">${icon("ph-minus")}</button><span>${item.qty} ${esc(item.unit)}</span><button type="button" data-inventory-plus="${item.id}" aria-label="Increase quantity">${icon("ph-plus")}</button></div>
-        <div class="row-actions"><button class="icon-button" type="button" data-inventory-delete="${item.id}" aria-label="Delete ${esc(item.name)}">${icon("ph-trash")}</button></div>
-      </div>`).join("") : `<div class="empty-state">${icon("ph-archive")}Your inventory is empty. Add what you already have at home.</div>`}
-    </section>`;
+  return `${heading("Inventory", "Track ingredients for reviewed meals and keep other pantry stock separately.", actions)}
+    ${shoppingGuidance()}
+    <div class="recipe-collection-filters" role="group" aria-label="Inventory review status"><button class="button secondary small" data-inventory-scope="reviewed" aria-pressed="${inventoryScope==='reviewed'}">Reviewed ingredients (${reviewed.length})</button><button class="button secondary small" data-inventory-scope="review" aria-pressed="${inventoryScope==='review'}">Other stock / review (${review.length})</button></div>
+    <section class="list-surface"><div class="table-head"><span>Item</span><span>Quantity</span><span>Actions</span></div>
+      ${items.length ? items.map((item) => `<div class="inventory-row"><div class="item-name">${ingredientProductMarkup(item)}${brandSourceMarkup(item.name)}<span>${item.unit ? `Measured in ${esc(item.unit)}` : "Counted by item"}</span></div>
+        <div class="quantity-controls"><button type="button" data-inventory-minus="${item.id}" aria-label="Decrease ${esc(item.name)} quantity">${icon("ph-minus")}</button><span>${item.qty} ${esc(item.unit)}</span><button type="button" data-inventory-plus="${item.id}" aria-label="Increase ${esc(item.name)} quantity">${icon("ph-plus")}</button></div>
+        <div class="row-actions"><button class="icon-button" type="button" data-inventory-brand="${esc(item.id)}" aria-label="Edit brand for ${esc(item.name)}" title="Edit brand">${icon("ph-pencil-simple")}</button><button class="icon-button" type="button" data-inventory-delete="${item.id}" aria-label="Delete ${esc(item.name)}">${icon("ph-trash")}</button></div></div>`).join("") : `<div class="empty-state">${icon("ph-archive")}No items in this group.</div>`}</section>`;
 }
 
 function grocerySectionHeader(section, label, count, extraActions = "") {
@@ -2224,7 +2245,8 @@ function renderGrocery() {
   const recipeIngredients = allRecipeIngredients(state.recipes.filter(isCuratedSeniorRecipe));
   const inventory = inventoryByKey();
   const toBuyKeys = new Set(toBuy.map((item) => item.key));
-  const extras = state.extras;
+  const extras = reviewedExtras();
+  const reviewExtras = state.extras.filter(item=>ingredientGuidance(item.name).status!=="reviewed");
   const checkedCount = toBuy.filter((item) => state.checked[item.key]).length
     + extras.filter((item) => state.checked[`x:${item.id}`]).length;
   const total = toBuy.length + extras.length;
@@ -2235,16 +2257,17 @@ function renderGrocery() {
     : `<div class="empty-state">${icon("ph-check-circle")}Everything you need is already covered.</div>`;
   const coveredContent = covered.length
     ? covered.map((item) => `<div class="covered-row inventory-status-row">
-      <div class="covered-main"><strong>${esc(item.name)}</strong><span class="grocery-quantity">${item.planned ? `Need ${item.need} ${esc(item.unit)} this week · ` : ""}${item.have} ${esc(item.unit)} on hand</span></div>
+      <div class="covered-main">${ingredientProductMarkup(item)}${brandSourceMarkup(item.name)}${onHandBrandsMarkup(item.key)}<span class="grocery-quantity">${item.planned ? `Need ${item.need} ${esc(item.unit)} this week · ` : ""}${item.have} ${esc(item.unit)} on hand</span></div>
       <div class="grocery-inventory-actions"><button class="button secondary small" type="button" data-update-inventory="${esc(item.key)}">${icon("ph-pencil-simple")} Update quantity</button><button class="button danger small" type="button" data-out-of-stock="${esc(item.key)}">${icon("ph-x-circle")} Mark out of stock</button></div>
     </div>`).join("")
     : `<div class="empty-state">${icon("ph-archive")}No recipe ingredients are currently covered by inventory.</div>`;
   const ingredientsContent = recipeIngredients.map((item) => {
-    const status = toBuyKeys.has(item.key) ? "to-buy" : "covered";
-    return `<div class="covered-row recipe-ingredient-status-row" data-recipe-grocery-status="${status}" data-ingredient-key="${esc(item.key)}"><div class="covered-main"><strong>${esc(item.name)}</strong><span class="grocery-quantity">Used in ${item.recipeCount} recipe${item.recipeCount === 1 ? "" : "s"} · ${item.totalQty} ${esc(item.unit)} total · ${round1(inventory[item.key] || 0)} ${esc(item.unit)} on hand</span></div><span class="status-pill ${status === "to-buy" ? "amber" : ""}">${status === "to-buy" ? "To buy" : "Covered"}</span></div>`;
+    const status = toBuyKeys.has(item.key) ? "to-buy" : covered.some(row=>row.key===item.key) ? "covered" : "not-planned";
+    return `<div class="covered-row recipe-ingredient-status-row" data-recipe-grocery-status="${status}" data-ingredient-key="${esc(item.key)}"><div class="covered-main">${ingredientProductMarkup(item)}${brandSourceMarkup(item.name)}${onHandBrandsMarkup(item.key)}<span class="grocery-quantity">Used in ${item.recipeCount} recipe${item.recipeCount === 1 ? "" : "s"} · ${item.totalQty} ${esc(item.unit)} total · ${round1(inventory[item.key] || 0)} ${esc(item.unit)} on hand</span></div><span class="status-pill ${status === "to-buy" ? "amber" : ""}">${status === "to-buy" ? "To buy" : status === "covered" ? "Covered" : "Not planned"}</span>${status === "not-planned" ? `<button class="button secondary small" data-update-inventory="${esc(item.key)}">Update quantity</button>` : ""}</div>`;
   }).join("");
   return `
-    ${heading("Grocery", `Shopping list for ${fmtDate(dates[0])}–${fmtDate(dates[6])}. Select any item to find the nearest stores.`, actions)}
+    ${heading("Grocery", `Shopping list for ${fmtDate(dates[0])}–${fmtDate(dates[6])}. Only ingredients needed for reviewed planned meals and reviewed extras are included.`, actions)}
+    ${shoppingGuidance()}
     <div class="grocery-summary"><div class="summary-stat"><strong>${total}</strong><span>Items to buy</span></div><div class="summary-stat"><strong>${checkedCount}</strong><span>Already in cart</span></div><div class="summary-stat"><strong>${covered.length}</strong><span>Covered by inventory</span></div></div>
     <div class="grocery-section-controls" role="group" aria-label="Grocery section display"><span>Section display</span><button class="button secondary small" type="button" data-grocery-expand-all>${icon("ph-arrows-out-line-vertical")} Expand all</button><button class="button secondary small" type="button" data-grocery-collapse-all>${icon("ph-arrows-in-line-vertical")} Collapse all</button></div>
     <section class="list-surface">
@@ -2258,7 +2281,8 @@ function renderGrocery() {
     <section class="list-surface" style="margin-top:16px">
       ${grocerySectionHeader("ingredients", "All recipe ingredients", recipeIngredients.length)}
       ${grocerySectionContent("ingredients", ingredientsContent)}
-    </section>`;
+    </section>
+    ${reviewExtras.length ? `<section class="list-surface" style="margin-top:16px"><div class="list-section-title">Extras requiring review · not in recommended cart</div>${reviewExtras.map(item=>`<div class="covered-row"><div class="covered-main">${ingredientProductMarkup(item)}<span>${item.qty} ${esc(item.unit)}</span></div><button class="button secondary small" data-remove-extra="${esc(item.id)}">Remove</button></div>`).join("")}</section>` : ""}`;
 }
 
 function groceryRow(item, checkedKey, extra = false) {
@@ -2270,22 +2294,23 @@ function groceryRow(item, checkedKey, extra = false) {
       : "Recipe ingredient · currently out of stock";
   return `<div class="grocery-row ${state.checked[checkedKey] ? "done" : ""}">
     <input type="checkbox" aria-label="Mark ${esc(item.name)} as in cart" data-grocery-check="${esc(checkedKey)}" ${state.checked[checkedKey] ? "checked" : ""} />
-    <a class="grocery-product" href="${groceryItemPath(item)}" data-route><strong>${esc(item.name)}</strong>${extra ? ' <span class="tag">extra</span>' : ""}</a>
-    <span class="grocery-quantity"><strong>Buy ${item.buy ?? item.qty} ${esc(item.unit)}</strong>${quantityDetail}</span>
-    <a class="store-match-link" href="${groceryItemPath(item)}" data-route>${icon("ph-storefront")} ${matches} nearby store${matches === 1 ? "" : "s"}</a>
-    ${extra ? "<span></span>" : `<div class="grocery-inventory-actions"><button class="button secondary small" type="button" data-update-inventory="${esc(item.key)}">${icon("ph-pencil-simple")} Update inventory</button></div>`}
+    <a class="grocery-product" href="${groceryItemPath(item)}" data-route>${ingredientProductMarkup(item)}${extra ? ' <span class="tag">extra</span>' : ""}</a>
+    <span class="grocery-quantity"><strong>${/^(cooked|steamed) /i.test(item.name)?"Prepare":"Buy"} ${item.buy ?? item.qty} ${esc(item.unit)}</strong>${quantityDetail}</span>
+    <a class="store-match-link" href="${groceryItemPath(item)}" data-route>${icon("ph-storefront")} ${matches} directory match${matches === 1 ? "" : "es"}</a>
+    ${extra ? `<button class="button secondary small" data-remove-extra="${esc(item.id)}">Remove extra</button>` : `<div class="grocery-inventory-actions"><button class="button secondary small" type="button" data-update-inventory="${esc(item.key)}">${icon("ph-pencil-simple")} Update inventory</button></div>`}
     ${icon("ph-caret-right")}
   </div>`;
 }
 
 function renderLocationBanner() {
-  const hasDeviceLocation = userLocation.source === "browser";
-  const accuracy = hasDeviceLocation && Number.isFinite(userLocation.accuracy) ? Math.round(userLocation.accuracy) : null;
-  const quality = accuracy === null ? "BGC fallback" : accuracy <= 25 ? "Precise fix" : accuracy <= 75 ? "Accurate fix" : "Approximate fix";
-  const sourceText = hasDeviceLocation
-    ? `Device-reported accuracy ±${accuracy} m. Distances are straight-line estimates; directions use this exact origin.`
-    : "Use your current location for accurate store sorting and directions. Your location is not saved.";
-  return `<div class="location-banner">${icon("ph-navigation-arrow")}<div class="location-copy"><div class="location-title-row"><strong>${esc(userLocation.label)}</strong><span class="location-quality ${hasDeviceLocation && accuracy <= 75 ? "precise" : ""}">${quality}</span></div><span>${sourceText}</span></div><button class="button secondary small" type="button" data-use-location>${icon("ph-crosshair")} ${hasDeviceLocation ? "Refresh precise location" : "Use current location"}</button></div>`;
+  const usable=locationIsUsable(userLocation);
+  const device=usable && userLocation.source==='browser';
+  const area=usable && userLocation.source==='area';
+  const accuracy=device?Math.round(userLocation.accuracy):null;
+  const quality=device?(accuracy<=25?'Precise device fix':accuracy<=75?'Good device fix':'Approximate device fix'):area?'Selected landmark':'Not confirmed';
+  const copy=device?`Reported accuracy ±${accuracy} m · checked ${new Date(userLocation.timestamp).toLocaleTimeString('en-PH',{hour:'numeric',minute:'2-digit'})}. Refresh after moving. Distances use approximate store pins.`:area?'Distances are estimated from the landmark, not your device location.':locationMessage;
+  const mapsQuery=new URLSearchParams({api:'1',query:usable?`supermarkets near ${userLocation.lat},${userLocation.lng}`:'supermarkets near me'});
+  return `<div class="location-banner">${icon("ph-navigation-arrow")}<div class="location-copy"><div class="location-title-row"><strong>${esc(usable?userLocation.label:'Location not confirmed')}</strong><span class="location-quality ${device&&accuracy<=75?'precise':''}">${quality}</span></div><span role="status">${esc(copy)} Your location is not saved.</span><span>Device location requires permission. Saved directory coverage is limited; verify store hours and stock.</span><div class="location-actions"><button class="button secondary small" type="button" data-use-location ${activeLocationRequest?'disabled':''}>${icon("ph-crosshair")} ${activeLocationRequest?'Finding location…':device?'Refresh device location':'Use current location'}</button><label class="location-area-label">Or choose landmark <select aria-label="Select reference landmark" data-location-area><option value="">Choose landmark…</option>${STORE_AREAS.map(a=>`<option value="${a.id}" ${area&&userLocation.areaId===a.id?'selected':''}>${esc(a.label)}</option>`).join('')}</select></label>${usable?'<button class="button secondary small" data-clear-store-location>Clear location</button>':''}${device?`<a class="store-match-link" href="https://www.google.com/maps/search/?api=1&query=${userLocation.lat}%2C${userLocation.lng}" target="_blank" rel="noopener noreferrer">Verify device fix on map ↗</a>`:""}<a class="store-match-link" href="https://www.google.com/maps/search/?${mapsQuery}" target="_blank" rel="noopener noreferrer">Find more grocery stores on Maps ↗</a></div></div></div>`;
 }
 
 function renderGroceryItem(item, requestedSlug) {
@@ -2295,13 +2320,14 @@ function renderGroceryItem(item, requestedSlug) {
   const stores = storesForItem(item.name);
   return `
     <nav class="detail-breadcrumbs" aria-label="Breadcrumb"><a href="/grocery" data-route>Grocery</a>${icon("ph-caret-right")}<span>${esc(item.name)}</span></nav>
-    <div class="detail-title"><div><h1>${esc(item.name)}</h1><p>Buy ${item.buy ?? item.qty} ${esc(item.unit)} · nearby stores sorted by distance</p></div><a class="button secondary" href="/stores" data-route>${icon("ph-storefront")} Compare all stores</a></div>
+    <div class="detail-title"><div><h1>${esc(item.name)}</h1><p>${/^(cooked|steamed) /i.test(item.name)?"Prepare":"Buy"} ${item.buy ?? item.qty} ${esc(item.unit)} · saved store directory</p></div><a class="button secondary" href="/stores" data-route>${icon("ph-storefront")} Compare all stores</a></div>
+    <section class="surface grocery-detail-product">${ingredientProductMarkup(item)}${brandExample(item.name)?`<a class="store-match-link" href="${esc(brandExample(item.name)[1])}" target="_blank" rel="noopener noreferrer">Verify example product label ↗</a>`:''}</section>
     ${renderLocationBanner()}
     <section class="list-surface availability-list">
       <div class="list-section-title"><span>Where to buy</span><span class="status-pill">${stores.length} likely matches</span></div>
       ${stores.length ? stores.map((store, index) => `<div class="availability-row">
         <div class="availability-main"><span class="store-rank">${index + 1}</span><div><strong>${esc(store.name)}</strong><span>${esc(store.address)} · ${esc(store.hours)}</span></div></div>
-        <div class="availability-actions"><span class="distance">${icon("ph-navigation-arrow")} ${formatDistance(store.distance)} straight-line</span><a class="button secondary small" href="/stores/${store.id}" data-route>View store</a><a class="button small" href="${directionsUrl(store)}" target="_blank" rel="noreferrer">Directions ${icon("ph-arrow-square-out")}</a></div>
+        <div class="availability-actions"><span class="distance">${icon("ph-navigation-arrow")} ${formatDistance(store.distance)}${Number.isFinite(store.distance)?" straight-line":""}</span><a class="button secondary small" href="/stores/${store.id}" data-route>View store</a><a class="button small" href="${directionsUrl(store)}" target="_blank" rel="noreferrer">Directions ${icon("ph-arrow-square-out")}</a></div>
       </div>`).join("") : `<div class="empty-state">${icon("ph-storefront")}No seeded store match is available yet. Compare all stores or add another item.</div>`}
     </section>
     <p style="color:var(--muted);font-size:11px;margin-top:12px">Availability is a planning estimate based on common store assortment, not live shelf inventory. Check the store before traveling.</p>`;
@@ -2310,9 +2336,9 @@ function renderGroceryItem(item, requestedSlug) {
 function renderStores() {
   const stores = rankedStores();
   const totalItems = groceryItemsForCoverage().length;
-  const actions = `<select class="sort-select" id="storeSort" aria-label="Sort stores"><option value="smart" ${storeSort === "smart" ? "selected" : ""}>Best match</option><option value="nearest" ${storeSort === "nearest" ? "selected" : ""}>Nearest first</option><option value="coverage" ${storeSort === "coverage" ? "selected" : ""}>Most items first</option></select>`;
+  const actions = `<select class="sort-select" id="storeSort" aria-label="Sort stores"><option value="smart" ${storeSort === "smart" ? "selected" : ""}>Best match</option><option value="nearest" ${storeSort === "nearest" ? "selected" : ""}>${locationIsUsable(userLocation)?"Nearest first":"Directory order (location needed)"}</option><option value="coverage" ${storeSort === "coverage" ? "selected" : ""}>Most items first</option></select>`;
   return `
-    ${heading("Nearby Stores", "See which stores cover the most of your grocery list, with distance from your current location.", actions)}
+    ${heading("Nearby Stores", "Compare saved grocery stores using your confirmed device location or selected landmark. Store coverage and mall-pin distances are estimates, not live inventory.", actions)}
     ${renderLocationBanner()}
     ${totalItems ? `<div class="store-grid">${stores.map((store) => storeCard(store)).join("")}</div>` : `<div class="surface empty-state">${icon("ph-basket")}Add planned meals or grocery extras first, then return here to compare store coverage.</div>`}`;
 }
@@ -2323,7 +2349,7 @@ function storeCard(store) {
   return `<a class="store-card" href="/stores/${store.id}" data-route>
     <div><h2>${esc(store.name)}</h2><div class="store-address">${icon("ph-map-pin")}<span>${esc(store.address)}</span></div><div class="store-hours">${icon("ph-clock")}<span>${esc(store.hours)}</span></div></div>
     <div class="coverage-meter"><strong>${count}/${total}</strong><span>${percent}% of your list</span></div>
-    <div class="store-card-footer"><span class="distance">${icon("ph-navigation-arrow")} ${formatDistance(store.distance)} straight-line</span><span class="store-match-link">View coverage ${icon("ph-caret-right")}</span></div>
+    <div class="store-card-footer"><span class="distance">${icon("ph-navigation-arrow")} ${formatDistance(store.distance)}${Number.isFinite(store.distance)?" straight-line":""}</span><span class="store-match-link">View coverage ${icon("ph-caret-right")}</span></div>
   </a>`;
 }
 
@@ -2333,12 +2359,12 @@ function renderStoreDetail(store) {
   const distance = distanceTo(store);
   return `
     <nav class="detail-breadcrumbs" aria-label="Breadcrumb"><a href="/stores" data-route>Nearby Stores</a>${icon("ph-caret-right")}<span>${esc(store.name)}</span></nav>
-    <div class="detail-title"><div><h1>${esc(store.name)}</h1><p>${esc(store.address)} · ${formatDistance(distance)} straight-line</p></div><a class="button" href="${directionsUrl(store)}" target="_blank" rel="noreferrer">Get directions ${icon("ph-arrow-square-out")}</a></div>
+    <div class="detail-title"><div><h1>${esc(store.name)}</h1><p>${esc(store.address)} · ${formatDistance(distance)}${Number.isFinite(distance)?" straight-line":""}</p></div><a class="button" href="${directionsUrl(store)}" target="_blank" rel="noreferrer">Get directions ${icon("ph-arrow-square-out")}</a></div>
     ${renderLocationBanner()}
     <div class="detail-grid">
-      <section class="surface detail-section"><h2>Available from your list</h2>${coverage.available.length ? `<div class="store-products">${coverage.available.map((item) => `<a class="product-chip" href="${groceryItemPath(item)}" data-route>${icon("ph-check")} ${esc(item.name)}</a>`).join("")}</div>` : '<div class="empty-state">No matching items yet.</div>'}</section>
-      <aside class="surface detail-section"><h2>Store overview</h2><div class="nutrition-total">${icon("ph-basket")}<div><strong>${coverage.count}/${coverage.total}</strong><span>items from your current list</span></div></div><div class="store-hours" style="margin-top:18px">${icon("ph-clock")}<span>${esc(store.hours)}</span></div><div class="store-address">${icon("ph-navigation-arrow")}<span>${formatDistance(distance)} from ${esc(userLocation.label)}</span></div><a class="store-match-link" style="margin-top:16px" href="${store.source}" target="_blank" rel="noreferrer">Official store information ${icon("ph-arrow-square-out")}</a></aside>
-      <section class="surface detail-section" style="grid-column:1/-1"><h2>Not listed at this store</h2>${coverage.missing.length ? `<div class="store-products">${coverage.missing.map((item) => `<span class="product-chip missing">${icon("ph-minus")} ${esc(item.name)}</span>`).join("")}</div>` : '<span class="status-pill">Full list coverage</span>'}</section>
+      <section class="surface detail-section"><h2>Likely matches from your list</h2>${coverage.available.length ? `<div class="store-products">${coverage.available.map((item) => `<a class="product-chip" href="${groceryItemPath(item)}" data-route>${icon("ph-check")} ${esc(item.name)}</a>`).join("")}</div>` : '<div class="empty-state">No matching items yet.</div>'}</section>
+      <aside class="surface detail-section"><h2>Store overview</h2><div class="nutrition-total">${icon("ph-basket")}<div><strong>${coverage.count}/${coverage.total}</strong><span>items from your current list</span></div></div><div class="store-hours" style="margin-top:18px">${icon("ph-clock")}<span>${esc(store.hours)}</span></div><div class="store-address">${icon("ph-navigation-arrow")}<span>${formatDistance(distance)}${Number.isFinite(distance)?` from ${esc(userLocation.label)}`:" · confirm location"}</span></div><a class="store-match-link" style="margin-top:16px" href="${store.source}" target="_blank" rel="noreferrer">Official store information ${icon("ph-arrow-square-out")}</a></aside>
+      <section class="surface detail-section" style="grid-column:1/-1"><h2>Not matched in saved directory</h2>${coverage.missing.length ? `<div class="store-products">${coverage.missing.map((item) => `<span class="product-chip missing">${icon("ph-minus")} ${esc(item.name)}</span>`).join("")}</div>` : '<span class="status-pill">Full estimated list coverage</span>'}</section>
     </div>
     <p style="color:var(--muted);font-size:11px;margin-top:12px">Coverage is a planning estimate rather than live shelf inventory. Confirm availability with the store before traveling.</p>`;
 }
@@ -2465,7 +2491,7 @@ function recipeModal(existing = null) {
 function inventoryModal() {
   openModal(`
     <h2>Add inventory item</h2><p class="modal-subtitle">NourishPlan will subtract this quantity from your grocery needs.</p>
-    <label class="form-field">Item name<input id="inventoryName" placeholder="Brown rice" /></label>
+    <label class="form-field">Item name<input id="inventoryName" placeholder="Brown rice" /></label><label class="form-field">Actual brand (optional)<input id="inventoryBrand" maxlength="100" placeholder="Read the package label" /></label>
     <div class="form-grid"><label class="form-field">Quantity<input id="inventoryQuantity" type="number" min="0" step="0.25" value="1" /></label><label class="form-field">Unit<select id="inventoryUnit"><option value="">count</option>${["cup", "tbsp", "tsp", "g", "kg", "ml", "l", "oz", "lb", "pc", "can", "clove", "slice", "bunch", "head"].map((unit) => `<option>${unit}</option>`).join("")}</select></label></div>
     <div class="modal-actions"><button class="button secondary" type="button" data-close-modal-secondary>Cancel</button><button class="button" type="button" data-save-inventory>Add to inventory</button></div>`);
   $("[data-close-modal-secondary]").onclick = closeModal;
@@ -2485,8 +2511,10 @@ function inventoryModal() {
     const unit = $("#inventoryUnit").value;
     const key = keyOf(name, unit);
     const existing = state.inventory.find((item) => keyOf(item.name, item.unit) === key);
-    if (existing) existing.qty = round1(existing.qty + qty);
-    else state.inventory.push({ id: uid(), name, qty, unit });
+    const brand = $("#inventoryBrand").value.trim();
+    if (existing && (existing.brand||'')===brand) { existing.qty = round1(existing.qty + qty); if (brand) existing.brand=brand; }
+    else state.inventory.push({ id: uid(), name, qty, unit, ...(brand?{brand}:{}) });
+    inventoryScope=ingredientGuidance(name).status==='reviewed'?'reviewed':'review';
     save();
     closeModal();
     render();
@@ -2495,6 +2523,12 @@ function inventoryModal() {
   $("#inventoryName").focus();
 }
 
+function inventoryBrandModal(id) {
+  const item=state.inventory.find(i=>i.id===id); if(!item)return;
+  openModal(`<h2>Brand for ${esc(item.name)}</h2><p class="modal-subtitle">Record the brand actually on the package; check ingredients and nutrition independently.</p><label class="form-field">Actual brand<input id="inventoryBrandEdit" maxlength="100" value="${esc(item.brand||'')}" /></label><div class="modal-actions"><button class="button secondary" data-close-modal-secondary>Cancel</button><button class="button" data-save-brand>Save brand</button></div>`);
+  $("[data-close-modal-secondary]").onclick=closeModal;
+  $("[data-save-brand]").onclick=()=>{const brand=$("#inventoryBrandEdit").value.trim();if(brand)item.brand=brand;else delete item.brand;save();closeModal();render();};
+}
 function setInventoryQuantity(key, quantity, fallbackItem) {
   const matches = state.inventory.filter((item) => keyOf(item.name, item.unit) === key);
   if (!matches.length && fallbackItem) {
@@ -2503,6 +2537,7 @@ function setInventoryQuantity(key, quantity, fallbackItem) {
   }
   matches.forEach((item, index) => {
     item.qty = index === 0 ? quantity : 0;
+    if(matches.length>1 && index===0)delete item.brand;
   });
 }
 
@@ -2545,8 +2580,8 @@ function markInventoryOutOfStock(key) {
 
 function extraModal() {
   openModal(`
-    <h2>Add grocery extra</h2><p class="modal-subtitle">Add something that is not part of a planned recipe.</p>
-    <label class="form-field">Item name<input id="extraName" placeholder="Sparkling water" /></label>
+    <h2>Add grocery extra</h2><p class="modal-subtitle">Reviewed ingredients can be added to the cart; other items are saved separately for review.</p>
+    <label class="form-field">Item name<input id="extraName" placeholder="Rolled oats" /></label><label class="form-field">Brand (optional; check exact label)<input id="extraBrand" maxlength="100" /></label>
     <div class="form-grid"><label class="form-field">Quantity<input id="extraQuantity" type="number" min="0" step="0.25" value="1" /></label><label class="form-field">Unit<select id="extraUnit"><option value="">count</option>${["cup", "tbsp", "tsp", "g", "kg", "ml", "l", "oz", "lb", "pc", "can", "bunch", "head"].map((unit) => `<option>${unit}</option>`).join("")}</select></label></div>
     <div class="modal-actions"><button class="button secondary" type="button" data-close-modal-secondary>Cancel</button><button class="button" type="button" data-save-extra>Add to list</button></div>`);
   $("[data-close-modal-secondary]").onclick = closeModal;
@@ -2565,13 +2600,14 @@ function extraModal() {
     state.extras.push({
       id: uid(),
       name,
+      ...($("#extraBrand").value.trim()?{brand:$("#extraBrand").value.trim()}:{}),
       qty: Math.max(0, Number($("#extraQuantity").value) || 1) || 1,
       unit: $("#extraUnit").value
     });
     save();
     closeModal();
     render();
-    toast("Added to grocery list");
+    toast(ingredientGuidance(name).status==="reviewed"?"Added to grocery list":"Saved separately for review");
   };
   $("#extraName").focus();
 }
@@ -2742,104 +2778,52 @@ function settingsModal() {
   };
 }
 
+function cancelLocationRequest() {
+  if (!activeLocationRequest) return;
+  const request=activeLocationRequest;request.cancelled=true;
+  if (request.watchId!==null) navigator.geolocation?.clearWatch?.(request.watchId);
+  clearTimeout(request.timer);activeLocationRequest=null;
+}
+function clearStoreLocation(message='Location cleared. Choose a new device fix or landmark.') {
+  cancelLocationRequest();clearTimeout(locationExpiryTimer);userLocation={...EMPTY_LOCATION};locationMessage=message;render();
+}
 function useCurrentLocation() {
-  if (!navigator.geolocation) {
-    toast("Location is not available in this browser");
-    return;
-  }
-  if (activeLocationRequest) {
-    activeLocationRequest.cancelled = true;
-    if (activeLocationRequest.watchId !== null && navigator.geolocation.clearWatch) {
-      navigator.geolocation.clearWatch(activeLocationRequest.watchId);
-    }
-    clearTimeout(activeLocationRequest.timer);
-  }
-  const buttons = $$('[data-use-location]');
-  buttons.forEach((button) => {
-    button.disabled = true;
-    button.innerHTML = icon("ph-spinner-gap") + " Finding a precise fix…";
-  });
-
-  let bestPosition = null;
-  let settled = false;
-  const request = { watchId: null, timer: null, cancelled: false };
-  activeLocationRequest = request;
-
-  const cleanup = () => {
-    if (request.watchId !== null && navigator.geolocation.clearWatch) {
-      navigator.geolocation.clearWatch(request.watchId);
-    }
-    clearTimeout(request.timer);
-    if (activeLocationRequest === request) activeLocationRequest = null;
+  locationAttempted=true;
+  if (!navigator.geolocation) {clearStoreLocation('Device location is not available in this browser. Choose a landmark.');return;}
+  if (typeof window.isSecureContext === 'boolean' && !window.isSecureContext) {clearStoreLocation('Location requires HTTPS. Choose a landmark.');return;}
+  cancelLocationRequest();clearTimeout(locationExpiryTimer);userLocation={...EMPTY_LOCATION};locationMessage='Requesting a fresh device fix…';
+  let bestPosition=null, settled=false;
+  const request={watchId:null,timer:null,cancelled:false};activeLocationRequest=request;render();
+  const cleanup=()=>{ if(request.watchId!==null)navigator.geolocation.clearWatch?.(request.watchId);clearTimeout(request.timer);if(activeLocationRequest===request)activeLocationRequest=null; };
+  const finishWithBestPosition=()=>{
+    if(settled||request.cancelled)return;settled=true;cleanup();
+    const fix=locationFromPosition(bestPosition);
+    if(!fix){clearStoreLocation('No recent fix within ±250 m. Move outdoors or near a window, then retry, or choose a landmark.');return;}
+    userLocation=fix;locationMessage='';render();
+    locationExpiryTimer=setTimeout(()=>{if(userLocation===fix)clearStoreLocation('The last device fix has expired. Refresh your location for current distances.');},Math.max(1,LOCATION_MAX_AGE_MS-(Date.now()-fix.timestamp)));
+    toast(`Location updated · device accuracy ±${Math.round(fix.accuracy)} m`);
   };
-
-  const finishWithBestPosition = () => {
-    if (settled || request.cancelled) return;
-    settled = true;
-    cleanup();
-    if (!bestPosition || !Number.isFinite(bestPosition.coords.accuracy)
-      || bestPosition.coords.accuracy > LOCATION_MAX_USABLE_ACCURACY_METERS) {
-      render();
-      toast(userLocation.source === "browser"
-        ? "A newer precise fix could not be confirmed. Keeping your previous location."
-        : "A precise location could not be confirmed. Showing BGC estimates instead.");
-      return;
-    }
-    userLocation = {
-      lat: bestPosition.coords.latitude,
-      lng: bestPosition.coords.longitude,
-      label: "Your current location",
-      source: "browser",
-      accuracy: bestPosition.coords.accuracy,
-      timestamp: bestPosition.timestamp
-    };
-    render();
-    toast("Stores are sorted using a ±" + Math.round(bestPosition.coords.accuracy) + " m location fix");
+  const receivePosition=(position)=>{
+    if(settled||request.cancelled||!validPosition(position))return;
+    if(!bestPosition||!validPosition(bestPosition)||position.coords.accuracy<bestPosition.coords.accuracy)bestPosition=position;
+    if(bestPosition.coords.accuracy<=LOCATION_TARGET_ACCURACY_METERS)setTimeout(finishWithBestPosition,0);
+    else {locationMessage=`Improving accuracy · reported ±${Math.round(bestPosition.coords.accuracy)} m`;$$('[data-use-location]').forEach(b=>b.textContent='Finding location…');}
   };
-
-  const receivePosition = (position) => {
-    if (settled || request.cancelled || !Number.isFinite(position.coords.accuracy)) return;
-    if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) bestPosition = position;
-    buttons.forEach((button) => {
-      button.innerHTML = icon("ph-spinner-gap") + " Improving accuracy · ±" + Math.round(bestPosition.coords.accuracy) + " m";
-    });
-    if (bestPosition.coords.accuracy <= LOCATION_TARGET_ACCURACY_METERS) {
-      setTimeout(finishWithBestPosition, 0);
-    }
+  const fail=(error)=>{
+    if(settled||request.cancelled)return;
+    if(error?.code!==1&&locationFromPosition(bestPosition)){finishWithBestPosition();return;}
+    settled=true;cleanup();clearStoreLocation(error?.code===1?'Location permission denied. Allow location for this site in browser settings or choose a landmark.':error?.code===3?'Device location timed out. Retry or choose a landmark.':'Device location unavailable. Retry or choose a landmark.');
   };
-
-  const fail = (error) => {
-    if (settled || request.cancelled) return;
-    if (bestPosition) {
-      finishWithBestPosition();
-      return;
-    }
-    settled = true;
-    cleanup();
-    render();
-    const fallbackMessage = userLocation.source === "browser" ? " Keeping your previous location." : " Showing BGC estimates instead.";
-    const message = error?.code === 1
-      ? "Location permission was denied." + fallbackMessage
-      : error?.code === 3
-        ? "Location timed out. Move near a window and try again." + fallbackMessage
-        : "Location was unavailable." + fallbackMessage;
-    toast(message);
-  };
-
-  const options = { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 };
-  request.timer = setTimeout(finishWithBestPosition, LOCATION_SAMPLE_WINDOW_MS);
-  if (navigator.geolocation.watchPosition) {
-    request.watchId = navigator.geolocation.watchPosition(receivePosition, fail, options);
-  } else {
-    navigator.geolocation.getCurrentPosition(receivePosition, fail, options);
-  }
+  const options={enableHighAccuracy:true,timeout:20000,maximumAge:0};
+  request.timer=setTimeout(finishWithBestPosition,LOCATION_SAMPLE_WINDOW_MS);
+  try {if(navigator.geolocation.watchPosition)request.watchId=navigator.geolocation.watchPosition(receivePosition, fail, options);else navigator.geolocation.getCurrentPosition(receivePosition, fail, options);}catch{fail({code:2});}
 }
 
 function movePurchasedToInventory() {
   const { toBuy } = groceryData();
   let moved = 0;
   toBuy.filter((item) => state.checked[item.key]).forEach((item) => {
-    const existing = state.inventory.find((inventoryItem) => keyOf(inventoryItem.name, inventoryItem.unit) === item.key);
+    const existing = state.inventory.find((inventoryItem) => keyOf(inventoryItem.name, inventoryItem.unit) === item.key && !inventoryItem.brand);
     if (existing) existing.qty = round1(existing.qty + item.buy);
     else state.inventory.push({ id: uid(), name: item.name, qty: item.buy, unit: item.unit });
     delete state.checked[item.key];
@@ -2847,11 +2831,11 @@ function movePurchasedToInventory() {
   });
   state.extras = state.extras.filter((extra) => {
     const checkedKey = `x:${extra.id}`;
-    if (!state.checked[checkedKey]) return true;
+    if (!state.checked[checkedKey] || ingredientGuidance(extra.name).status!=="reviewed") return true;
     const key = keyOf(extra.name, extra.unit);
-    const existing = state.inventory.find((inventoryItem) => keyOf(inventoryItem.name, inventoryItem.unit) === key);
+    const existing = state.inventory.find((inventoryItem) => keyOf(inventoryItem.name, inventoryItem.unit) === key && (inventoryItem.brand||'')===(extra.brand||''));
     if (existing) existing.qty = round1(existing.qty + extra.qty);
-    else state.inventory.push({ id: uid(), name: extra.name, qty: extra.qty, unit: extra.unit });
+    else state.inventory.push({ id: uid(), name: extra.name, qty: extra.qty, unit: extra.unit, ...(extra.brand?{brand:extra.brand}:{}) });
     delete state.checked[checkedKey];
     moved += 1;
     return false;
@@ -2954,6 +2938,9 @@ function wire(route) {
   });
 
   $("[data-new-inventory]")?.addEventListener("click", inventoryModal);
+  $$('[data-inventory-scope]').forEach(button=>button.addEventListener('click',()=>{inventoryScope=button.dataset.inventoryScope;render();}));
+  $$('[data-inventory-brand]').forEach(button=>button.addEventListener('click',()=>inventoryBrandModal(button.dataset.inventoryBrand)));
+  $$('[data-remove-extra]').forEach(button=>button.addEventListener('click',()=>{state.extras=state.extras.filter(item=>item.id!==button.dataset.removeExtra);delete state.checked[`x:${button.dataset.removeExtra}`];save();render();}));
   $$('[data-inventory-plus]').forEach((button) => button.addEventListener("click", () => adjustInventory(button.dataset.inventoryPlus, 1)));
   $$('[data-inventory-minus]').forEach((button) => button.addEventListener("click", () => adjustInventory(button.dataset.inventoryMinus, -1)));
   $$('[data-inventory-delete]').forEach((button) => button.addEventListener("click", () => {
@@ -2993,6 +2980,11 @@ function wire(route) {
   }));
   $("[data-purchased]")?.addEventListener("click", movePurchasedToInventory);
   $$('[data-use-location]').forEach((button) => button.addEventListener("click", useCurrentLocation));
+  $$('[data-clear-store-location]').forEach(button=>button.addEventListener('click',()=>{locationAttempted=true;clearStoreLocation();}));
+  $$('[data-location-area]').forEach(select=>select.addEventListener('change',()=>{locationAttempted=true;const area=STORE_AREAS.find(a=>a.id===select.value);if(!area){clearStoreLocation();return;}cancelLocationRequest();clearTimeout(locationExpiryTimer);userLocation={...area,areaId:area.id,source:'area',accuracy:null,timestamp:null};render();}));
+  if(route.section==='stores'&&!locationAttempted&&typeof navigator!=='undefined'&&navigator.permissions?.query){
+    locationAttempted=true;navigator.permissions.query({name:'geolocation'}).then(permission=>{if(permission.state==='granted'&&routeState().section==='stores'&&userLocation.source==='none'&&!activeLocationRequest)useCurrentLocation();}).catch(()=>{});
+  }
   $("#storeSort")?.addEventListener("change", (event) => {
     storeSort = event.target.value;
     render();

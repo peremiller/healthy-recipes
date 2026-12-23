@@ -126,7 +126,7 @@ function assertRecipeIntegrity(state, expectedCount) {
 
 const fresh = await loadState("fresh");
 const freshMarkup = appElement.innerHTML;
-assert.equal(fresh.contentVersion, 20);
+assert.equal(fresh.contentVersion, 21);
 assertRecipeIntegrity(fresh, EXPECTED_RECIPE_COUNT);
 assert.ok(Buffer.byteLength(JSON.stringify(fresh)) <= 2 * 1024 * 1024, "the complete app state must fit the cloud payload limit");
 assert.match(freshMarkup, /data-cloud-account/, "the application shell must expose cloud sync settings");
@@ -143,7 +143,7 @@ window.location.pathname = "/grocery";
 await loadState("grocery-coverage");
 const groceryMarkup = appElement.innerHTML;
 const catalogIngredientKeys = new Set(fresh.recipes.filter(isCuratedSeniorRecipe).flatMap((item) => item.ingredients.map(groceryIngredientKey)));
-const statusRows = [...groceryMarkup.matchAll(/data-recipe-grocery-status="(to-buy|covered)" data-ingredient-key="([^"]+)"/g)];
+const statusRows = [...groceryMarkup.matchAll(/data-recipe-grocery-status="(to-buy|covered|not-planned)" data-ingredient-key="([^"]+)"/g)];
 assert.equal(statusRows.length, catalogIngredientKeys.size, "every recipe ingredient must have one grocery status");
 assert.equal(new Set(statusRows.map((match) => match[2])).size, catalogIngredientKeys.size, "recipe ingredients must not have duplicate grocery statuses");
 assert.equal((groceryMarkup.match(/data-update-inventory=/g) || []).length, catalogIngredientKeys.size, "every classified recipe ingredient must allow inventory quantity updates");
@@ -160,8 +160,8 @@ assert.match(storesMarkup, /Use current location/, "stores must offer device loc
 assert.match(storesMarkup, /Your location is not saved/, "stores must explain location privacy");
 const appSource = await readFile(new URL("../app.js", import.meta.url), "utf8");
 assert.match(appSource, /watchPosition\(receivePosition, fail, options\)/, "location must sample multiple high-accuracy fixes");
-assert.match(appSource, /maximumAge: 0/, "location must reject cached readings");
-assert.match(appSource, /LOCATION_TARGET_ACCURACY_METERS = 25/, "location must target a precise fix");
+assert.match(appSource, /maximumAge:\s*0/, "location must reject cached readings");
+assert.match(await readFile(new URL("../lib/store-location.mjs", import.meta.url), "utf8"), /LOCATION_TARGET_ACCURACY_METERS = 25/, "location must target a precise fix");
 assert.match(appSource, /parameters\.set\("origin",/, "directions must use the captured device coordinates");
 
 window.location.pathname = "/recipes";

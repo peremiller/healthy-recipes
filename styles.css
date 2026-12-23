@@ -3181,3 +3181,36 @@ html :is(.tabs,.toolbar,.filter-bar,.filters,.actions,.button-row,.dialog-action
 .meal-occasion-tags:empty { display: none; }
 .meal-occasion-tags .tag { font-size: .62rem; line-height: 1.25; padding: 3px 5px; }
 .occasion-filters { align-items: center; }
+
+/* Shared ingredient cards for inventory and grocery */
+.shopping-guidance{padding:14px 18px;margin-bottom:14px;border-left:4px solid var(--forest-700)}
+.shopping-guidance p{font-size:13px;line-height:1.5;color:var(--muted);margin:5px 0 0}
+.shopping-guidance a{color:var(--forest-700);text-decoration:underline}
+.ingredient-media{display:flex;align-items:center;gap:12px;min-width:0;text-align:left}
+.ingredient-thumb{display:block!important;width:72px;height:72px;flex:0 0 72px;border-radius:9px;background-color:#f5f0e8;background-repeat:no-repeat;border:1px solid var(--line);margin:0!important}
+.ingredient-thumb-unavailable{display:grid!important;place-items:center;color:var(--muted);background:var(--sage-50);font-size:25px}
+.ingredient-copy{min-width:0;overflow-wrap:anywhere}
+.ingredient-copy strong,.ingredient-copy span{display:block;line-height:1.35;margin:2px 0!important}
+.ingredient-copy .ingredient-status{font-size:11px;font-weight:700;color:var(--forest-700)}
+.ingredient-copy .ingredient-status-trigger,.ingredient-copy .ingredient-status-unreviewed{color:var(--amber)}
+.ingredient-copy .ingredient-brand{font-size:12px;color:var(--forest-700);font-weight:600}
+.ingredient-copy .ingredient-advice{font-size:12px;color:var(--muted);font-weight:400}
+.ingredient-media .ingredient-copy{flex:1}
+.grocery-product{display:block;min-width:0}
+.grocery-detail-product{padding:16px;margin-bottom:14px;display:flex;flex-direction:column;gap:10px}
+.grocery-detail-product .ingredient-thumb{width:120px;height:120px;flex-basis:120px}
+.location-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.location-area-label{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--muted);min-width:0}
+.location-area-label select{max-width:100%;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--paper);color:inherit}
+[data-inventory-scope][aria-pressed=true]{background:var(--forest-700);color:var(--paper)}
+[data-inventory-scope]{margin:0 5px 10px 0}
+@media(max-width:650px){
+ .inventory-row{grid-template-columns:minmax(0,1fr);gap:8px}.inventory-row .quantity-controls,.inventory-row .row-actions{grid-column:1}
+ .ingredient-thumb{width:60px;height:60px;flex-basis:60px}.ingredient-media{gap:8px}
+ .grocery-row{grid-template-columns:24px minmax(0,1fr) 16px}.grocery-row>.button{grid-column:2;justify-self:start}
+ .covered-row .covered-main{width:100%}.location-actions{align-items:stretch;flex-direction:column}.location-area-label{align-items:flex-start;flex-direction:column}
+ .grocery-detail-product .ingredient-thumb{width:88px;height:88px;flex-basis:88px}
+}
+.ingredient-source{display:inline-block;margin:4px 0 0 84px;font-size:12px;color:var(--forest-700);text-decoration:underline}
+.covered-main>.ingredient-brand{font-size:12px;color:var(--muted)}
+@media(max-width:650px){.ingredient-source{margin-left:68px}}

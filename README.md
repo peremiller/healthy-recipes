@@ -54,3 +54,12 @@ vercel --prod
 
 Direct restaurant lists work immediately from the bundled official directory. Optional Google live opening data requires the owner’s restricted server-only `GOOGLE_PLACES_API_KEY` and Places API (New). No key or paid account was created. See `docs/nearby-restaurants-setup.md` for provenance, limits and verification.
 
+
+
+### Reflux-conscious shopping and store location
+
+Inventory separates exact reviewed ingredient names from other saved stock. Grocery purchases only derive from reviewed ingredients required in the planned week and reviewed manual extras; all reviewed recipe ingredients remain visible as a reference. Unreviewed extras and potential reflux triggers are excluded from cart/store coverage. All 73 distinct reviewed ingredients have local AI-generated illustrations; unknown foods show an explicitly labeled placeholder rather than an unrelated photo. Brand examples link to manufacturer/Philippine retailer product pages (checked 2026-12-24); recorded brands remain separate from examples and are not verified health claims. Cooked quantities represent prepared yield.
+
+Stores: no implicit BGC location. Explicit device consent, high-accuracy fresh sample, usable fix ≤250m, target ≤25m; expires after two minutes. Manual landmarks are identified as estimates and clearable. Approximate public mall pins for SM Southmall, Robinsons Las Piñas and Landers Alabang West are included; saved directory coverage is not live shelf inventory. Source anchors: https://en.wikipedia.org/wiki/SM_Southmall ; https://en.wikipedia.org/wiki/Robinsons_Las_Pi%C3%B1as ; https://philippines.worldplaces.me/grocery-stores-in-muntinlupa-city/56951339-landers-superstore-alabang-west.html .
+
+Health references: https://www.niddk.nih.gov/health-information/digestive-diseases/acid-reflux-ger-gerd-adults/eating-diet-nutrition ; https://www.fda.gov/consumers/consumer-updates/are-you-storing-food-safely . Individual tolerance and medical needs vary. Run `node tests/grocery-location.mjs` for ingredient and location validations.
