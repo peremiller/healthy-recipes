@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { RECIPE_VISUAL_MANIFEST, recipeVisualSignature, resolveRecipeVisual } from "../lib/recipe-photos.mjs";
+import { SENIOR_RECIPE_DEFINITIONS, isCuratedSeniorRecipe } from "../lib/senior-recipes.mjs";
 import { REVIEWED_VISUAL_METHOD_VARIANTS } from "../lib/recipe-visual-variants.mjs";
 
 const storage = new Map();
@@ -16,7 +17,12 @@ globalThis.document = {
   createElement: () => ({ classList: { add() {}, remove() {} }, remove() {}, click() {}, style: {} })
 };
 await import("../app.js?test=recipe-visual-audit");
-const recipes = JSON.parse(storage.get("nourishplan.v2")).recipes;
+const allRecipes = JSON.parse(storage.get("nourishplan.v2")).recipes;
+assert.equal(allRecipes.length, 152 + SENIOR_RECIPE_DEFINITIONS.length);
+const recipes = allRecipes.filter(item => !isCuratedSeniorRecipe(item));
+for (const item of allRecipes.filter(isCuratedSeniorRecipe)) {
+  assert.equal(resolveRecipeVisual(item).src, null, "new recipes must not reuse unrelated images");
+}
 assert.equal(recipes.length, 152, "the current managed recipe collection must be audited in full");
 assert.equal(RECIPE_VISUAL_MANIFEST.length, recipes.length);
 const cells = new Set();
@@ -76,3 +82,4 @@ for (const src of files) {
 }
 assert.ok(bytes < 10_000_000, "the complete illustration set should remain practical to save offline");
 console.log(`Recipe visual checks passed: ${recipes.length} distinct reviewed cells, aliases and changed-recipe guards, explicit custom-photo review, ${files.size} local WebP assets (${bytes} bytes).`);
+

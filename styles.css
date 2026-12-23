@@ -1435,6 +1435,19 @@ img {
   margin-bottom: 20px;
 }
 
+.recipe-collection-controls {
+  display: grid;
+  justify-content: stretch;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.recipe-collection-controls .filter-row { min-width: 0; }
+.recipe-collection-controls .chip { min-height: 44px; max-width: 100%; white-space: normal; text-align: left; }
+.recipe-collection-controls .muted { margin: 0; color: var(--ink-soft); }
+.nutrition-guidance summary { cursor: pointer; padding: 4px 0; }
+.nutrition-guidance p { margin: 12px 0 0; line-height: 1.6; }
+.nutrition-guidance a { text-decoration: underline; overflow-wrap: anywhere; }
+
 .filter-row {
   display: flex;
   flex-wrap: wrap;
@@ -3160,3 +3173,4 @@ html :is(.tabs,.toolbar,.filter-bar,.filters,.actions,.button-row,.dialog-action
   .dining-control-actions select { min-width: 0; max-width: 100%; flex: 1 1 150px; }
   .dining-control-actions .button { max-width: 100%; }
 }
+

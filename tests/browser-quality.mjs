@@ -40,6 +40,18 @@ try {
       assert.equal(await page.locator(".skip-to-content").count(), 1);
       assert.equal(await page.locator('[data-recipe-cat="all"]').getAttribute("aria-pressed"), "true");
       assert.equal(await page.locator('[data-recipe-cat="breakfast"]').getAttribute("aria-pressed"), "false");
+      await page.locator('[data-recipe-collection="senior"]').click();
+      assert.equal(await page.locator('.recipe-card').count(), 36);
+      assert.equal(await page.locator('[data-recipe-collection="senior"]').getAttribute("aria-pressed"), "true");
+      await page.locator('[data-recipe-kind="dessert"]').click();
+      assert.equal(await page.locator('.recipe-card').count(), 7);
+      const halo = page.getByRole("link", { name: /Healthy Halo-Halo with Ube and Soy Milk/ }).first();
+      await halo.click();
+      await page.getByText("Nutrition and reflux considerations", {exact:true}).waitFor();
+      await page.reload({waitUntil:"domcontentloaded"});
+      await page.getByText("Original NourishPlan recipe", {exact:true}).waitFor();
+      await page.locator(".detail-breadcrumbs a").click();
+      await page.locator('[data-recipe-collection="all"]').click();
       await page.locator('[data-recipe-cat="breakfast"]').click();
       assert.equal(await page.locator('[data-recipe-cat="breakfast"]').getAttribute("aria-pressed"), "true");
       await page.locator(".skip-to-content").focus();
@@ -76,3 +88,4 @@ try {
   await browser.close();
   await new Promise((resolve) => server.close(resolve));
 }
+

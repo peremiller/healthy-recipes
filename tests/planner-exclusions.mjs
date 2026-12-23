@@ -55,7 +55,7 @@ const assertNoPancakes = (state) => {
 };
 const fresh = await loadState("fresh");
 assertNoPancakes(fresh);
-const pancakes = fresh.recipes.filter((item) => !isPlannerRecipeAllowed(item));
+const pancakes = fresh.recipes.filter((item) => /pancakes?/i.test(item.name));
 assert.equal(pancakes.length, 2, "planner exclusions must preserve the recipe library");
 const date = Object.keys(fresh.plan).sort()[0];
 const existingLunch = fresh.plan[date].lunch;
@@ -67,6 +67,8 @@ storage.set("nourishplan.v2", JSON.stringify(fresh));
 const migrated = await loadState("saved");
 assertNoPancakes(migrated);
 assert.equal(migrated.plan["2027-01-01"].lunch, existingLunch);
-assert.equal(migrated.recipes.filter((item) => !isPlannerRecipeAllowed(item)).length, 3);
+assert.equal(migrated.recipes.filter((item) => !isPlannerRecipeAllowed(item) && !(item.tags || []).includes("accompaniment")).length, 3);
+assert.equal(migrated.recipes.filter((item) => (item.tags || []).includes("accompaniment") && !isPlannerRecipeAllowed(item)).length, 7);
 assertNoPancakes(await loadState("repeat"));
 console.log("Planner exclusion checks passed: fresh plans, saved and future dates, custom recipes, aliases, and repeat loads.");
+

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { SENIOR_RECIPE_DEFINITIONS } from "../lib/senior-recipes.mjs";
 import { containsCitrus } from "../lib/citrus-free.mjs";
 import { IMPORTED_RECIPE_DEFINITIONS } from "../lib/imported-recipes.mjs";
 import { CALENDAR_MEAL_DEFINITIONS } from "../lib/calendar-meals.mjs";
@@ -37,7 +38,7 @@ const load = async () => {
   return JSON.parse(storage.get("nourishplan.v2"));
 };
 const fresh = await load();
-assert.equal(fresh.recipes.length, 152);
+assert.equal(fresh.recipes.length, 152 + SENIOR_RECIPE_DEFINITIONS.length);
 assert.ok(!containsCitrus(fresh));
 assert.match(app.innerHTML, /Apple Pear Ginger Juice/);
 assert.match(app.innerHTML, /Garlic-Herb Grilled Chicken Bowl/);
@@ -74,3 +75,4 @@ imported.recipes.push({ id: "custom-citrus", name: "My Yuzu Tea", cat: "snack", 
 storage.set("nourishplan.v2", JSON.stringify(imported));
 assert.ok(!(await load()).recipes.some((item) => item.id === "custom-citrus"), "imports and cloud payloads must not reintroduce unknown citrus dishes");
 console.log("Citrus checks passed: fresh recipes, calendar meals, existing plans, inventory, imports and repeat loads.");
+

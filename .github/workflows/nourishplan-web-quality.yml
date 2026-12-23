@@ -34,6 +34,11 @@ jobs:
         run: |
           node --test tests/route-quality.test.mjs
           node tests/cloud-sync.mjs
+          node tests/senior-recipes.mjs
+          node tests/health-goal-recipes.mjs
+          node tests/citrus-free.mjs
+          node tests/planner-exclusions.mjs
+          npm run test:recipe-photos
           npm run test:diabetic-alternatives
           npm run test:nearby-dining
           npm run test:offline

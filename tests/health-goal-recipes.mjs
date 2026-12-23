@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { EYE_SUPPORTIVE_RECIPES, IMPORTED_RECIPE_DEFINITIONS } from "../lib/imported-recipes.mjs";
+import { SENIOR_RECIPE_DEFINITIONS, isCuratedSeniorRecipe } from "../lib/senior-recipes.mjs";
 import { fillRollingMealPlan } from "../lib/meal-plan.mjs";
 import { resolveRecipeVisual } from "../lib/recipe-photos.mjs";
 
@@ -43,7 +44,7 @@ const SARIWA_RECIPE_NAMES = [
   "Mango vanilla overnight oats", "Berry yogurt breakfast cup", "Chocolate banana blend",
   "Mango barley cooler", "Cucumber mint green tea"
 ];
-const EXPECTED_RECIPE_COUNT = 77 + IMPORTED_RECIPE_DEFINITIONS.length;
+const EXPECTED_RECIPE_COUNT = 77 + IMPORTED_RECIPE_DEFINITIONS.length + SENIOR_RECIPE_DEFINITIONS.length;
 
 const storage = new Map();
 const appElement = { innerHTML: "" };
@@ -125,7 +126,7 @@ function assertRecipeIntegrity(state, expectedCount) {
 
 const fresh = await loadState("fresh");
 const freshMarkup = appElement.innerHTML;
-assert.equal(fresh.contentVersion, 17);
+assert.equal(fresh.contentVersion, 18);
 assertRecipeIntegrity(fresh, EXPECTED_RECIPE_COUNT);
 assert.ok(Buffer.byteLength(JSON.stringify(fresh)) <= 2 * 1024 * 1024, "the complete app state must fit the cloud payload limit");
 assert.match(freshMarkup, /data-cloud-account/, "the application shell must expose cloud sync settings");
@@ -134,7 +135,8 @@ assert.equal((freshMarkup.match(/class="recipe-card"/g) || []).length, EXPECTED_
 const renderedImages = [...freshMarkup.matchAll(/data-recipe-visual="([^"]+)"/g)].map((match) => match[1]);
 assert.equal(renderedImages.length, EXPECTED_RECIPE_COUNT, "every recipe card must render a visual");
 fresh.recipes.forEach((item) => {
-  assert.equal(resolveRecipeVisual(item).status, "reviewed", `${item.name} must have a reviewed recipe-specific visual`);
+  if (isCuratedSeniorRecipe(item)) assert.equal(resolveRecipeVisual(item).src, null, "no mismatched image");
+  else assert.equal(resolveRecipeVisual(item).status, "reviewed", `${item.name} must have a reviewed recipe-specific visual`);
 });
 assert.match(freshMarkup, /Food previews are recipe illustrations/);
 
@@ -389,3 +391,4 @@ assert.equal((visualizationMarkup.match(/<li>[^<]+, (?:Breakfast|Lunch|Dinner|Sn
 
 const plannedSlots = Object.values(fresh.plan).reduce((total, day) => total + Object.values(day || {}).filter(Boolean).length, 0);
 console.log(`Health-goal checks passed: ${fresh.recipes.length} recipes, ${fresh.inventory.length} inventory entries, ${plannedSlots} planned slots.`);
+
