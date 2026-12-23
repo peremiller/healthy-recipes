@@ -19,11 +19,8 @@ globalThis.document = {
 await import("../app.js?test=recipe-visual-audit");
 const allRecipes = JSON.parse(storage.get("nourishplan.v2")).recipes;
 assert.equal(allRecipes.length, 152 + ALL_SENIOR_RECIPES.length);
-const recipes = allRecipes.filter(item => !isCuratedSeniorRecipe(item));
-for (const item of allRecipes.filter(isCuratedSeniorRecipe)) {
-  assert.equal(resolveRecipeVisual(item).src, null, "new recipes must not reuse unrelated images");
-}
-assert.equal(recipes.length, 152, "the current managed recipe collection must be audited in full");
+const recipes = allRecipes;
+assert.equal(recipes.length, 212, "all managed recipes must be illustrated");
 assert.equal(RECIPE_VISUAL_MANIFEST.length, recipes.length);
 const cells = new Set();
 for (const recipe of recipes) {
@@ -43,7 +40,7 @@ for (const recipe of recipes) {
   assert.equal(resolveRecipeVisual({ ...recipe, ingredients: [...recipe.ingredients, { name: "unreviewed new food" }] }).src, null, "changed food cannot inherit an old image");
   assert.equal(resolveRecipeVisual({ ...recipe, steps: ["Poach these ingredients instead of the reviewed method."] }).src, null, "a changed method cannot inherit an old image");
 }
-assert.equal(cells.size, 152);
+assert.equal(cells.size, 212);
 assert.equal(resolveRecipeVisual(null).src, null);
 assert.equal(resolveRecipeVisual({ name: "Unknown dish", cat: "dinner", ingredients: [] }).src, null, "never fall back by category");
 const sample = recipes[0];
@@ -70,7 +67,7 @@ let bytes = 0;
 const audit = JSON.parse(await readFile(new URL("../docs/recipe-visual-audit.json", import.meta.url), "utf8"));
 assert.equal(audit.reviewedRecipeIllustrations, recipes.length);
 const files = new Set(RECIPE_VISUAL_MANIFEST.map((entry) => entry.src));
-assert.equal(files.size, 10);
+assert.equal(files.size, 15);
 for (const src of files) {
   const file = new URL(`..${src}`, import.meta.url);
   const content = await readFile(file);

@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "reviewedAt": "2026-11-07",
-  "scope": "All 152 managed NourishPlan recipes and their rendering surfaces",
-  "managedRecipes": 152,
+  "reviewedAt": "2026-12-24",
+  "scope": "All 212 managed NourishPlan recipes and their rendering surfaces",
+  "managedRecipes": 212,
   "originalUniqueSharedPhotos": 44,
-  "reviewedRecipeIllustrations": 152,
-  "runtimeAssets": 10,
-  "runtimeAssetBytes": 3498458,
-  "method": "All 44 original shared photographs were visually inspected. Original source PDF photos were checked against the current normalized recipes. Mismatches were replaced with recipe-specific generated illustrations using the actual ingredients and preparation methods. Every generated cell was visually reviewed in reading order for its main protein, carbohydrate, prepared form and sides. A targeted correction on atlas 02 removed unlisted sesame-like garnish from chicken adobo.",
+  "reviewedRecipeIllustrations": 212,
+  "runtimeAssets": 15,
+  "runtimeAssetBytes": 5082742,
+  "method": "All 44 original shared photographs were visually inspected. Original source PDF photos were checked against the current normalized recipes. Mismatches were replaced with recipe-specific generated illustrations using the actual ingredients and preparation methods. Every generated cell was visually reviewed in reading order for its main protein, carbohydrate, prepared form and sides. A targeted correction on atlas 02 removed unlisted sesame-like garnish from chicken adobo. On December 24, 2026, five additional 4×3 AI-generated atlases covering all 60 reviewed senior recipes were inspected visually, cell by cell, for the intended dish identity, main ingredients, method and visible sides. Matching signatures were captured; minor plating variation, garnish flecks and portions are illustrative.",
   "labelRequired": "Recipe illustration",
   "quantityNote": "Illustrated portions and counts are not measurement guides; follow the written ingredient quantities.",
   "unsupportedRecipePolicy": "There is no generic stock-photo fallback. Changed ingredient names or preparation methods invalidate managed imagery. Unknown recipes require review. User photos require explicit confirmation bound to the photo URL, recipe name, ingredient list and method. User-confirmed photos are never described as reviewed by the app.",
@@ -2176,6 +2176,631 @@
         }
       ],
       "limitations": "AI-generated recipe illustration, not a photograph of a cooked recipe. Quantities, nut counts and exact portions follow the written recipe."
+    },
+    {
+      "sheet": 11,
+      "path": "/assets/food/recipe-atlas-11.webp",
+      "kind": "illustration",
+      "label": "Recipe illustration",
+      "reviewedAt": "2026-12-24",
+      "tool": "image_gen built-in",
+      "width": 1448,
+      "height": 1086,
+      "columns": 4,
+      "rows": 3,
+      "sha256": "996cb7ca50194703fe889b5a7796426e7b2a84c3d067277c54136139c1216331",
+      "bytes": 345754,
+      "cells": [
+        {
+          "index": 153,
+          "name": "Banana Chia Soy Oatmeal",
+          "column": 0,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 154,
+          "name": "Papaya Yogurt Overnight Oats",
+          "column": 1,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 155,
+          "name": "Soft Egg Pechay Pandesal",
+          "column": 2,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 156,
+          "name": "Creamy Kamote Egg Breakfast Bowl",
+          "column": 3,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 157,
+          "name": "Vegetarian Arroz Caldo with Tofu",
+          "column": 0,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 158,
+          "name": "Mild Herb-Roasted Tofu Steaks",
+          "column": 1,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 159,
+          "name": "Mushroom Lentil Holiday Loaf",
+          "column": 2,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 160,
+          "name": "Baked Tortang Talong with Rice",
+          "column": 3,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 161,
+          "name": "Tofu and Quinoa Stuffed Zucchini",
+          "column": 0,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 162,
+          "name": "Mild Monggo, Tofu and Malunggay Rice Bowl",
+          "column": 1,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 163,
+          "name": "Kalabasa Sitaw and Soy Milk Tofu Stew",
+          "column": 2,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 164,
+          "name": "Mild Vegetarian Kare-Kare Bowl",
+          "column": 3,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        }
+      ],
+      "limitations": "AI-generated recipe illustration, not a photograph of a cooked recipe. Follow written ingredients and quantities."
+    },
+    {
+      "sheet": 12,
+      "path": "/assets/food/recipe-atlas-12.webp",
+      "kind": "illustration",
+      "label": "Recipe illustration",
+      "reviewedAt": "2026-12-24",
+      "tool": "image_gen built-in",
+      "width": 1448,
+      "height": 1086,
+      "columns": 4,
+      "rows": 3,
+      "sha256": "8165f01853f2db8c86796d77a12e91ce2ca87c76c70f1c42f33682f0eb42fd2d",
+      "bytes": 354142,
+      "cells": [
+        {
+          "index": 165,
+          "name": "Steamed Egg and Tofu Custard Rice Plate",
+          "column": 0,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 166,
+          "name": "Golden Kalabasa Mushroom Penne",
+          "column": 1,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 167,
+          "name": "Creamy Mushroom Soy Macaroni",
+          "column": 2,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 168,
+          "name": "Cauliflower Tofu White Sauce Pasta",
+          "column": 3,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 169,
+          "name": "Mild Vegetarian Pancit Bihon",
+          "column": 0,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 170,
+          "name": "Vegetarian Misua Patola Tofu Soup",
+          "column": 1,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 171,
+          "name": "Vegetarian Tinola with Rice",
+          "column": 2,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 172,
+          "name": "Golden Squash Carrot and Lentil Soup",
+          "column": 3,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 173,
+          "name": "Fresh Lumpiang Gulay with Tofu",
+          "column": 0,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 174,
+          "name": "Baked Tofu Oat Veggie Balls",
+          "column": 1,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 175,
+          "name": "Herbed Quinoa Brown Rice Pilaf",
+          "column": 2,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 176,
+          "name": "Rainbow Tender Steamed Vegetables",
+          "column": 3,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        }
+      ],
+      "limitations": "AI-generated recipe illustration, not a photograph of a cooked recipe. Follow written ingredients and quantities."
+    },
+    {
+      "sheet": 13,
+      "path": "/assets/food/recipe-atlas-13.webp",
+      "kind": "illustration",
+      "label": "Recipe illustration",
+      "reviewedAt": "2026-12-24",
+      "tool": "image_gen built-in",
+      "width": 1448,
+      "height": 1086,
+      "columns": 4,
+      "rows": 3,
+      "sha256": "2ab9946929e4cb1c45a88772bd0f9f31fa5907ef764d39ecbc93aaa7fa17d7ad",
+      "bytes": 209866,
+      "cells": [
+        {
+          "index": 177,
+          "name": "Healthy Halo-Halo with Ube and Soy Milk",
+          "column": 0,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 178,
+          "name": "Gentle Papaya Pear Yogurt Salad",
+          "column": 1,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 179,
+          "name": "Banana Oat Muffins",
+          "column": 2,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 180,
+          "name": "Baked Pear Oat Crumble",
+          "column": 3,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 181,
+          "name": "Banana Chia Soy Pudding",
+          "column": 0,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 182,
+          "name": "Simple Taho with Banana",
+          "column": 1,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 183,
+          "name": "Kalabasa Soy Milk Puto",
+          "column": 2,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 184,
+          "name": "Plain Fortified Soy Milk and Banana Smoothie",
+          "column": 3,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 185,
+          "name": "Fresh Cucumber Still Water",
+          "column": 0,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 186,
+          "name": "Mild Roasted Barley Tea",
+          "column": 1,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 187,
+          "name": "Tomato-Free Kalabasa Tofu Pasta Sauce",
+          "column": 2,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 188,
+          "name": "Mild Carrot and Tofu White Sauce",
+          "column": 3,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        }
+      ],
+      "limitations": "AI-generated recipe illustration, not a photograph of a cooked recipe. Follow written ingredients and quantities."
+    },
+    {
+      "sheet": 14,
+      "path": "/assets/food/recipe-atlas-14.webp",
+      "kind": "illustration",
+      "label": "Recipe illustration",
+      "reviewedAt": "2026-12-24",
+      "tool": "image_gen built-in",
+      "width": 1448,
+      "height": 1086,
+      "columns": 4,
+      "rows": 3,
+      "sha256": "4410bda84e0ab2e72fa331f62283a3b0d3ce7ed3e5b20f53fd723973a0d994be",
+      "bytes": 341384,
+      "cells": [
+        {
+          "index": 189,
+          "name": "Steamed Tilapia with Sayote and Brown Rice",
+          "column": 0,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 190,
+          "name": "Poached Bangus with Pechay and Rice",
+          "column": 1,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 191,
+          "name": "Baked Cod with Kalabasa and Quinoa",
+          "column": 2,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 192,
+          "name": "Steamed Lapu-Lapu with Patola and Rice",
+          "column": 3,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 193,
+          "name": "Baked Salmon with Kamote and Pechay",
+          "column": 0,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 194,
+          "name": "Poached Cream Dory with Vegetable Rice",
+          "column": 1,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 195,
+          "name": "Baked Hake with Soft Green Beans and Potato",
+          "column": 2,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 196,
+          "name": "Gentle Tilapia and Patola Misua Soup",
+          "column": 3,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 197,
+          "name": "Fish and Squash Whole-Wheat Pasta",
+          "column": 0,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 198,
+          "name": "Steamed Fish Rice and Malunggay Porridge",
+          "column": 1,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 199,
+          "name": "Mild Chicken Tinola with Sayote and Rice",
+          "column": 2,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 200,
+          "name": "Chicken and Kalabasa Rice Bowl",
+          "column": 3,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        }
+      ],
+      "limitations": "AI-generated recipe illustration, not a photograph of a cooked recipe. Follow written ingredients and quantities."
+    },
+    {
+      "sheet": 15,
+      "path": "/assets/food/recipe-atlas-15.webp",
+      "kind": "illustration",
+      "label": "Recipe illustration",
+      "reviewedAt": "2026-12-24",
+      "tool": "image_gen built-in",
+      "width": 1448,
+      "height": 1086,
+      "columns": 4,
+      "rows": 3,
+      "sha256": "db0e2fe31286ea264e74ffdecdffb07437c31acdcd85f287982452fddb2d0d89",
+      "bytes": 333138,
+      "cells": [
+        {
+          "index": 201,
+          "name": "Chicken Arroz Caldo with Carrot",
+          "column": 0,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 202,
+          "name": "Chicken Sotanghon with Patola",
+          "column": 1,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 203,
+          "name": "Chicken Mushroom Soy Milk Penne",
+          "column": 2,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 204,
+          "name": "Herb-Baked Chicken and Kamote",
+          "column": 3,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 205,
+          "name": "Chicken Quinoa Pechay Bowl",
+          "column": 0,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 206,
+          "name": "Chicken Fresh Lumpia with Rice",
+          "column": 1,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 207,
+          "name": "Chicken and Vegetable Oat Patties",
+          "column": 2,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 208,
+          "name": "Chicken Kalabasa and Barley Soup",
+          "column": 3,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 209,
+          "name": "Soft Chicken and Egg Breakfast Rice",
+          "column": 0,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 210,
+          "name": "Pear Oats with Fortified Soy Milk",
+          "column": 1,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 211,
+          "name": "Soft Tofu and Malunggay Breakfast Rice",
+          "column": 2,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 212,
+          "name": "Steamed Kamote with Plain Yogurt",
+          "column": 3,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        }
+      ],
+      "limitations": "AI-generated recipe illustration, not a photograph of a cooked recipe. Follow written ingredients and quantities."
     }
   ],
   "reviewedLegacyMethodVariants": 8,

@@ -7,6 +7,7 @@ import { diabeticAlternativeFor, isDiabeticFriendlyRecipe } from "./lib/diabetic
 import { createNearbyDining } from "./lib/nearby-dining.mjs";
 import { resolveRecipeVisual, recipeVisualSignature } from "./lib/recipe-photos.mjs";
 import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, ALL_SENIOR_RECIPES, SENIOR_GUIDANCE, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations } from "./lib/senior-recipes.mjs";
+import { OCCASIONS, occasionTagsFor, refreshOccasionTags, occasionLabel } from "./lib/festive-occasions.mjs";
 import { NUTRITION_REFERENCE, REFERENCE_NOTE } from "./lib/nutrition-reference.mjs";
 import { IMPORTED_RECIPE_DEFINITIONS } from "./lib/imported-recipes.mjs";
 import { createCloudSync } from "./lib/cloud-sync.mjs";
@@ -248,7 +249,7 @@ const MEAL_VISUAL = {
   dinner: { color: "#91a5df", glow: "rgba(145, 165, 223, 0.35)" },
   snack: { color: "#e27d62", glow: "rgba(226, 125, 98, 0.35)" }
 };
-const CONTENT_VERSION = 19;
+const CONTENT_VERSION = 20;
 
 const PHOTOS = {
   oats: "https://images.unsplash.com/photo-1494390248081-4e521a5940db?auto=format&fit=crop&w=720&q=82",
@@ -893,7 +894,7 @@ function normalize(data) {
     }
   });
   const deduped = dedupeRecipes(normalized.recipes);
-  normalized.recipes = deduped.recipes;
+  normalized.recipes = deduped.recipes.map(refreshOccasionTags);
   Object.values(normalized.plan).forEach((dayPlan) => {
     if (!dayPlan || typeof dayPlan !== "object") return;
     MEALS.forEach((meal) => {
@@ -1080,6 +1081,7 @@ let recipeQuery = "";
 let recipeCat = "all";
 let recipeCollection = "senior";
 let recipeKind = "all";
+let recipeOccasion = "all";
 let storeSort = "nearest";
 const grocerySections = {
   toBuy: true,
@@ -1464,7 +1466,7 @@ function shell(route, body) {
           <label class="global-search">${icon("ph-magnifying-glass")}<input id="globalSearch" type="search" aria-label="Search recipes, ingredients and meals" placeholder="Search recipes, ingredients, meals…" /><span class="search-key">⌘ K</span></label>
           ${route.section === "planner" || route.section === "meal-map" ? `<div class="topbar-actions"><button class="icon-button" type="button" aria-label="Notifications">${icon("ph-bell")}</button><span class="today-date">${fmtDateWithYear()}</span></div>` : ""}
         </header>
-        <main class="content" id="mainContent" tabindex="-1">${["planner", "daily-wellness", "meal-map", "recipes"].includes(route.section) || route.detail === "recipe" ? `${nearbyDining.renderControls()}<p class="recipe-visual-note">Food previews are recipe illustrations where reviewed; new or changed recipes may have no illustration. Follow the written ingredients. Restaurant suggestions are not reflux or medical recommendations; confirm preparation, ingredients, salt, fat and personal tolerance before ordering.</p>` : ""}${body}</main>
+        <main class="content" id="mainContent" tabindex="-1">${["planner", "daily-wellness", "meal-map", "recipes"].includes(route.section) || route.detail === "recipe" ? `${nearbyDining.renderControls()}<p class="recipe-visual-note">Food previews are AI-generated recipe illustrations, where reviewed. Custom or changed recipes may need image review. Follow the written ingredients. Restaurant suggestions are not reflux or medical recommendations; confirm preparation, ingredients, salt, fat and personal tolerance before ordering.</p>` : ""}${body}</main>
       </section>
     </div>`;
 }
@@ -2038,7 +2040,7 @@ function renderWeekPlanner() {
       return `<div class="week-cell meal-slot ${date === today ? "today" : ""}">
         <div class="primary-meal-slot">${item ? `<button class="meal-card-button" type="button" data-pick="${date}|${meal}" aria-label="Change ${MEAL_LABEL[meal]} on ${fmtLong(date)}">
           ${recipeVisualMarkup(item, "meal-thumb")}
-          <span class="meal-name">${esc(item.name)}</span><span class="meal-calories">${item.cal} kcal · <span class="meal-cost" data-meal-cost="${mealCostPeso(item)}">${fmtPeso(mealCostPeso(item))} est.</span></span>
+          <span class="meal-name">${esc(item.name)}</span><span class="meal-occasion-tags">${occasionTagsMarkup(item)}</span><span class="meal-calories">${item.cal} kcal · <span class="meal-cost" data-meal-cost="${mealCostPeso(item)}">${fmtPeso(mealCostPeso(item))} est.</span></span>
         </button>` : `<button class="empty-meal-button" type="button" data-pick="${date}|${meal}">${icon("ph-plus")}<span>Add meal</span></button>`}</div>
         ${renderCalendarMealOptions(date, meal, item?.id)}
         ${renderMealAlternatives(date, meal, item)}
@@ -2102,7 +2104,7 @@ function renderDayPlanner() {
           const item = recipeById(planFor(dayDate)[meal]);
           const times = ["8:00 AM", "12:30 PM", "3:30 PM", "6:00 PM"];
           const primary = item ? `<div class="timeline-row">
-            <span class="meal-type-icon">${icon(MEAL_ICON[meal])}</span><span class="meal-time">${times[index]}</span>${recipeVisualMarkup(item, "timeline-visual")}<div class="timeline-copy"><strong>${esc(item.name)}</strong><span>${MEAL_LABEL[meal]} · ${item.cal} kcal · <span class="meal-cost" data-meal-cost="${mealCostPeso(item)}">${fmtPeso(mealCostPeso(item))} est.</span></span></div><button class="icon-button" type="button" data-pick="${dayDate}|${meal}" aria-label="Change meal">${icon("ph-dots-three-vertical")}</button>
+            <span class="meal-type-icon">${icon(MEAL_ICON[meal])}</span><span class="meal-time">${times[index]}</span>${recipeVisualMarkup(item, "timeline-visual")}<div class="timeline-copy"><strong>${esc(item.name)}</strong><div class="meal-occasion-tags">${occasionTagsMarkup(item)}</div><span>${MEAL_LABEL[meal]} · ${item.cal} kcal · <span class="meal-cost" data-meal-cost="${mealCostPeso(item)}">${fmtPeso(mealCostPeso(item))} est.</span></span></div><button class="icon-button" type="button" data-pick="${dayDate}|${meal}" aria-label="Change meal">${icon("ph-dots-three-vertical")}</button>
           </div>` : `<button class="timeline-row empty-day-row" type="button" data-pick="${dayDate}|${meal}"><span class="meal-type-icon">${icon(MEAL_ICON[meal])}</span><span class="meal-time">${times[index]}</span><span></span><span>Add ${MEAL_LABEL[meal].toLowerCase()}</span>${icon("ph-plus")}</button>`;
           return `<div class="timeline-meal-group">${primary}${renderCalendarMealOptions(dayDate, meal, item?.id)}${renderMealAlternatives(dayDate, meal, item)}${nearbyDining.renderMeal(item)}</div>`;
         }).join("")}
@@ -2131,12 +2133,15 @@ function renderRecipeHealthNote(item) {
     <p><a href="${SENIOR_GUIDANCE.reflux}" target="_blank" rel="noopener noreferrer">Reflux guidance</a> · <a href="${SENIOR_GUIDANCE.foodSafety}" target="_blank" rel="noopener noreferrer">Food safety</a></p></section>`;
 }
 
+function occasionTagsMarkup(item) {
+  return occasionTagsFor(item).map(tag=>`<span class="tag occasion-tag" data-occasion-tag="${tag}">${esc(occasionLabel(tag))}</span>`).join("");
+}
 function renderRecipes() {
   const query = recipeQuery.trim().toLowerCase();
   const list = state.recipes.filter((item) => {
     const matchesCategory = recipeCat === "all" || item.cat === recipeCat;
-    const haystack = [item.name, ...(item.aliases || []), ...item.tags, ...item.ingredients.map((ingredient) => ingredient.name)].join(" ").toLowerCase();
-    return matchesCategory && (recipeCollection === "archive" ? !isCuratedSeniorRecipe(item) : isCuratedSeniorRecipe(item) && (recipeCollection === "senior" || item.tags.includes(recipeCollection))) && (recipeKind === "all" || (isCuratedSeniorRecipe(item) && item.tags.includes(recipeKind))) && (!query || haystack.includes(query));
+    const haystack = [item.name, ...(item.aliases || []), ...item.tags, ...occasionTagsFor(item).map(occasionLabel), ...item.ingredients.map((ingredient) => ingredient.name)].join(" ").toLowerCase();
+    return matchesCategory && (recipeCollection === "archive" ? !isCuratedSeniorRecipe(item) : isCuratedSeniorRecipe(item) && (recipeCollection === "senior" || item.tags.includes(recipeCollection))) && (recipeKind === "all" || (isCuratedSeniorRecipe(item) && item.tags.includes(recipeKind))) && (recipeOccasion === "all" || occasionTagsFor(item).includes(recipeOccasion)) && (!query || haystack.includes(query));
   });
   const actions = `<button class="button" type="button" data-new-recipe>${icon("ph-plus")} Add Recipe</button>`;
   return `
@@ -2144,7 +2149,9 @@ function renderRecipes() {
     ${nutritionGuidanceMarkup()}
     <div class="page-controls recipe-collection-controls"><div class="filter-row" role="group" aria-label="Recipe collection">${[["senior","Reviewed reflux-conscious"],["vegetarian","Vegetarian"],["fish","Fish"],["chicken","Chicken"],["archive","Archived · not for planner"]].map(([value,label]) => { const count=state.recipes.filter(r=>value==="archive"?!isCuratedSeniorRecipe(r):isCuratedSeniorRecipe(r)&&(value==="senior"||r.tags.includes(value))).length;return `<button class="chip ${recipeCollection===value?"active":""}" type="button" aria-pressed="${recipeCollection===value}" data-recipe-collection="${value}">${label} (${count})</button>`; }).join("")}</div>
       ${recipeCollection==="archive"?'<p class="diabetes-planner-note">Archived for reference only. These recipes are not reviewed for senior reflux needs and cannot be planned. Some contain common reflux triggers.</p>':""}
-      <div class="filter-row" role="group" aria-label="Reviewed recipe course">${[["all","All courses"],["main","Mains"],["pasta","Pasta"],["noodles","Noodles"],["soup","Soups"],["side","Sides"],["appetizer","Appetizers"],["dessert","Desserts"],["beverage","Drinks"],["sauce","Sauces"],["media-noche","Media Noche"]].map(([value,label]) => `<button class="chip ${recipeKind === value ? "active" : ""}" type="button" aria-pressed="${recipeKind === value}" data-recipe-kind="${value}">${label}</button>`).join("")}</div><p class="muted" aria-live="polite">${list.length} matching recipes</p></div>
+      <div class="filter-row" role="group" aria-label="Reviewed recipe course">${[["all","All courses"],["main","Mains"],["pasta","Pasta"],["noodles","Noodles"],["soup","Soups"],["side","Sides"],["appetizer","Appetizers"],["dessert","Desserts"],["beverage","Drinks"],["sauce","Sauces"]].map(([value,label]) => `<button class="chip ${recipeKind === value ? "active" : ""}" type="button" aria-pressed="${recipeKind === value}" data-recipe-kind="${value}">${label}</button>`).join("")}</div>
+      ${recipeCollection === "archive" ? "" : `<div class="filter-row occasion-filters" role="group" aria-label="Celebration"><button class="chip ${recipeOccasion === "all" ? "active" : ""}" type="button" data-recipe-occasion="all" aria-pressed="${recipeOccasion === "all"}">All occasions</button>${OCCASIONS.map(o => { const count=state.recipes.filter(r=>occasionTagsFor(r).includes(o.key)&&(recipeCollection==="senior"||r.tags.includes(recipeCollection))).length;return `<button class="chip ${recipeOccasion===o.key?"active":""}" type="button" data-recipe-occasion="${o.key}" aria-pressed="${recipeOccasion===o.key}">${esc(o.label)} (${count})</button>`; }).join("")}</div>${recipeOccasion==="media-noche"?'<p class="muted">Plan your festive dinner earlier if late eating worsens reflux. Enjoy individual portions according to comfort.</p>':""}`}
+      <p class="muted" aria-live="polite">${list.length} matching recipes</p></div>
     <div class="page-controls">
       <div class="filter-row">
         ${["all", ...MEALS].map((category) => `<button class="chip ${recipeCat === category ? "active" : ""}" type="button" aria-pressed="${recipeCat === category}" data-recipe-cat="${category}">${category === "all" ? "All recipes" : MEAL_LABEL[category]}</button>`).join("")}
@@ -2154,7 +2161,7 @@ function renderRecipes() {
     ${list.length ? `<div class="recipe-grid">${list.map((item) => `
       <article class="recipe-entry"><a class="recipe-card" href="${recipePath(item)}" data-route>
         ${recipeVisualMarkup(item, "recipe-card-visual")}
-        <div class="recipe-card-body"><h2>${esc(item.name)}</h2><div class="recipe-meta"><span>${MEAL_LABEL[item.cat]}</span><span>~${item.cal} kcal</span><span>${item.time} min</span></div>${!isCuratedSeniorRecipe(item)?'<p class="muted">Archived · not eligible for planner</p>':""}<div class="tags">${item.tags.slice(0, 3).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}</div></div>
+        <div class="recipe-card-body"><h2>${esc(item.name)}</h2><div class="recipe-meta"><span>${MEAL_LABEL[item.cat]}</span><span>~${item.cal} kcal</span><span>${item.time} min</span></div>${!isCuratedSeniorRecipe(item)?'<p class="muted">Archived · not eligible for planner</p>':""}<div class="tags">${item.tags.filter(tag=>!OCCASIONS.some(o=>o.key===tag)).slice(0, 3).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}${occasionTagsMarkup(item)}</div></div>
       </a>${nearbyDining.renderMeal(item, { limit: 2 })}</article>`).join("")}</div>` : `<div class="surface empty-state">${icon("ph-bowl-food")}No recipes match those filters.</div>`}`;
 }
 
@@ -2174,7 +2181,7 @@ function renderRecipeDetail(item) {
     : "";
   return `
     <nav class="detail-breadcrumbs" aria-label="Breadcrumb"><a href="/recipes" data-route>Recipes</a>${icon("ph-caret-right")}<span>${esc(item.name)}</span></nav>
-    <div class="detail-title"><div><h1>${esc(item.name)}</h1><p>${MEAL_LABEL[item.cat]} · ${item.cal} kcal · ${item.time} min</p><div class="tags">${item.tags.map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}</div></div><div><button class="button secondary" type="button" data-edit-recipe="${item.id}">${icon("ph-pencil-simple")} Edit recipe</button></div></div>
+    <div class="detail-title"><div><h1>${esc(item.name)}</h1><p>${MEAL_LABEL[item.cat]} · ${item.cal} kcal · ${item.time} min</p><div class="tags">${item.tags.filter(tag=>!OCCASIONS.some(o=>o.key===tag)).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("") + occasionTagsMarkup(item)}</div></div><div><button class="button secondary" type="button" data-edit-recipe="${item.id}">${icon("ph-pencil-simple")} Edit recipe</button></div></div>
     <div class="detail-grid">
       ${sourceNote}
       ${renderRecipeHealthNote(item)}
@@ -2427,6 +2434,7 @@ function recipeModal(existing = null) {
     }
     if (existing) Object.assign(existing, data);
     else state.recipes.push({ id: uid(), ...data });
+    state.recipes.forEach(refreshOccasionTags);
     state.inventory = mergeRecipeIngredientsIntoInventory(state.recipes, state.inventory);
     normalizeSeniorPlan(state);
     save();
@@ -2572,10 +2580,10 @@ function pickerRows(date, meal, query = "") {
   const normalizedQuery = query.trim().toLowerCase();
   const matches = state.recipes.filter((item) => isSeniorMealCandidate(item) && item.cat === meal && (!normalizedQuery
     || item.name.toLowerCase().includes(normalizedQuery)
-    || item.tags.join(" ").toLowerCase().includes(normalizedQuery)))
+    || [...item.tags,...occasionTagsFor(item).map(occasionLabel)].join(" ").toLowerCase().includes(normalizedQuery)))
     .filter((item) => !["reflux-conscious", "senior", "media noche"].includes(normalizedQuery) || isCuratedSeniorRecipe(item));;
   const sorted = [...matches].sort((a, b) => Number(b.cat === meal) - Number(a.cat === meal) || a.name.localeCompare(b.name));
-  return sorted.length ? sorted.map((item) => `<button class="picker-row" type="button" data-choose-recipe="${item.id}" data-picker-date="${date}" data-picker-meal="${meal}">${recipeVisualMarkup(item, "", { mini: true })}<div><strong>${esc(item.name)}</strong><span>${item.cal} kcal · ${fmtPeso(mealCostPeso(item))} est. · ${item.time} min</span></div><span class="tag">${MEAL_LABEL[item.cat]}</span></button>`).join("") : '<div class="empty-state">No matching recipes.</div>';
+  return sorted.length ? sorted.map((item) => `<button class="picker-row" type="button" data-choose-recipe="${item.id}" data-picker-date="${date}" data-picker-meal="${meal}">${recipeVisualMarkup(item, "", { mini: true })}<div><strong>${esc(item.name)}</strong><div class="meal-occasion-tags">${occasionTagsMarkup(item)}</div><span>${item.cal} kcal · ${fmtPeso(mealCostPeso(item))} est. · ${item.time} min</span></div><span class="tag">${MEAL_LABEL[item.cat]}</span></button>`).join("") : '<div class="empty-state">No matching recipes.</div>';
 }
 
 function pickerModal(date, meal) {
@@ -2915,15 +2923,24 @@ function wire(route) {
     render();
   }));
   $$('[data-recipe-collection]').forEach((button) => button.addEventListener("click", () => {
-    recipeCollection = button.dataset.recipeCollection;
-    recipeKind = "all";
-    recipeCat = "all";
+    const nextCollection = button.dataset.recipeCollection;
+    if (nextCollection === "archive" || recipeCollection === "archive") {
+      recipeKind = "all";
+      recipeOccasion = "all";
+      recipeCat = "all";
+    }
+    recipeCollection = nextCollection;
     render();
   }));
   $$('[data-recipe-kind]').forEach((button) => button.addEventListener("click", () => {
     recipeKind = button.dataset.recipeKind;
     if (recipeKind !== "all" && recipeCollection === "archive") recipeCollection = "senior";
     recipeCat = "all";
+    render();
+  }));
+  $$('[data-recipe-occasion]').forEach((button) => button.addEventListener("click", () => {
+    recipeOccasion = button.dataset.recipeOccasion;
+    if (recipeOccasion !== "all" && recipeCollection === "archive") recipeCollection = "senior";
     render();
   }));
   const recipeSearch = $("#recipeSearch");

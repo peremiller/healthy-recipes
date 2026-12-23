@@ -126,7 +126,7 @@ function assertRecipeIntegrity(state, expectedCount) {
 
 const fresh = await loadState("fresh");
 const freshMarkup = appElement.innerHTML;
-assert.equal(fresh.contentVersion, 19);
+assert.equal(fresh.contentVersion, 20);
 assertRecipeIntegrity(fresh, EXPECTED_RECIPE_COUNT);
 assert.ok(Buffer.byteLength(JSON.stringify(fresh)) <= 2 * 1024 * 1024, "the complete app state must fit the cloud payload limit");
 assert.match(freshMarkup, /data-cloud-account/, "the application shell must expose cloud sync settings");
@@ -135,10 +135,9 @@ assert.equal((freshMarkup.match(/class="recipe-card"/g) || []).length, ALL_SENIO
 const renderedImages = [...freshMarkup.matchAll(/data-recipe-visual="([^"]+)"/g)].map((match) => match[1]);
 assert.equal(renderedImages.length, ALL_SENIOR_RECIPES.length, "every recipe card must render a visual");
 fresh.recipes.forEach((item) => {
-  if (isCuratedSeniorRecipe(item)) assert.equal(resolveRecipeVisual(item).src, null, "no mismatched image");
-  else assert.equal(resolveRecipeVisual(item).status, "reviewed", `${item.name} must have a reviewed recipe-specific visual`);
+  assert.equal(resolveRecipeVisual(item).status, "reviewed", `${item.name} must have a reviewed recipe-specific visual`);
 });
-assert.match(freshMarkup, /Food previews are recipe illustrations/);
+assert.match(freshMarkup, /Food previews are AI-generated recipe illustrations/);
 
 window.location.pathname = "/grocery";
 await loadState("grocery-coverage");
@@ -368,7 +367,7 @@ turkeyAlternatives.forEach((match) => {
 });
 assert.ok(Object.values(fresh.plan).flatMap(Object.values).every(id=>isSeniorMealCandidate(fresh.recipes.find(r=>r.id===id))));
 assert.doesNotMatch(plannerMarkup, /images\.unsplash\.com/, "legacy generic stock photos must never be rendered");
-assert.match(plannerMarkup, /Image needs review/, "reviewed recipes with no illustration have truthful placeholders");
+assert.doesNotMatch(plannerMarkup, /Image needs review/, "all seeded meal slots have matched illustrations");
 
 window.matchMedia = () => ({ matches: true });
 window.location.pathname = "/planner";

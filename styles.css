@@ -3174,3 +3174,10 @@ html :is(.tabs,.toolbar,.filter-bar,.filters,.actions,.button-row,.dialog-action
   .dining-control-actions .button { max-width: 100%; }
 }
 
+
+/* Celebration markers appear next to recipe metadata, not in place of dietary tags. */
+.occasion-tag { border: 1px solid color-mix(in srgb, var(--primary, #387d62) 38%, transparent); font-weight: 600; max-width: 100%; white-space: normal; }
+.meal-occasion-tags { display: flex; flex-wrap: wrap; gap: 3px; }
+.meal-occasion-tags:empty { display: none; }
+.meal-occasion-tags .tag { font-size: .62rem; line-height: 1.25; padding: 3px 5px; }
+.occasion-filters { align-items: center; }
