@@ -3364,3 +3364,13 @@ html :is(.tabs,.toolbar,.filter-bar,.filters,.actions,.button-row,.dialog-action
 .ranked-auto-sync>span:not(.ranked-auto-dot){color:var(--muted)}
 .ranked-auto-dot{width:8px;height:8px;flex:0 0 8px;background:#2f7d4a;border-radius:50%}
 .ranked-auto-sync [data-ranked-release-status]{flex-basis:100%}
+
+/* Recipe intake · honest ingredient imagery and automatic metadata preview. */
+.intake-summary{padding:14px 16px;background:var(--surface,transparent);border:1px solid var(--line,#b5c9b6);border-radius:12px;margin:14px 0;overflow-wrap:anywhere}
+.intake-summary h3{font-size:16px;margin:0 0 8px}
+.intake-summary p{font-size:13px;line-height:1.55;margin:5px 0}
+.recipe-visual .intake-image-board{position:absolute;inset:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:2px;overflow:hidden}
+.recipe-visual .intake-image-board:has(.intake-image-cell:only-child){grid-template-columns:1fr}
+.recipe-visual .intake-image-cell{display:block;min-height:0;background-repeat:no-repeat}
+.recipe-visual .intake-image-cell:last-child:nth-child(3){grid-column:1/-1}
+.recipe-visual[data-visual-kind="ingredient-board"] .visual-caption{z-index:1}

@@ -23,15 +23,16 @@ let browser;
 try{
  await cp(original,second,{recursive:true});
  const newName='Synthetic reviewed release fixture';
- const seniorPath=path.join(second,'lib','senior-recipes.mjs');
- let senior=await readFile(seniorPath,'utf8');
- const oldList='...SENIOR_RECIPE_DEFINITIONS, ...SENIOR_PROTEIN_RECIPES, ...SENIOR_SALAD_RECIPES]';
- const newList=oldList.slice(0,-1)+', {...SENIOR_PROTEIN_RECIPES.find(r=>r.name==="Steamed Tilapia with Sayote and Brown Rice"),name:"'+newName+'"}]';
- assert.ok(senior.includes(oldList));senior=senior.replace(oldList,newList);await writeFile(seniorPath,senior);
+ const extension=path.join(second,'lib','additional-reviewed-recipes.mjs');
+ const {ALL_SENIOR_RECIPES}=await import('../lib/senior-recipes.mjs');
+ const example={...ALL_SENIOR_RECIPES.find(r=>r.name==="Steamed Tilapia with Sayote and Brown Rice"),name:newName};
+ await writeFile(extension,'export const ADDITIONAL_REVIEWED_RECIPES='+JSON.stringify([example])+';');
+ // Change one existing editorial ranking as well; the new fixture receives
+ // its own automatically derived rank without a hand-written row.
  const rankingPath=path.join(second,'lib','meal-ranking.mjs');
  let ranking=await readFile(rankingPath,'utf8');
- ranking=ranking.replace('const rankedRows=[','const rankedRows=[\n ["'+newName+'","Synthetic test ranking only.","Synthetic test caution only."],');
- await writeFile(rankingPath,ranking);
+ const lines=ranking.split('\n');const a=lines.findIndex(l=>l.includes('["Steamed Tilapia with Sayote and Brown Rice"')||l.includes("['Steamed Tilapia with Sayote and Brown Rice'")),b=lines.findIndex(l=>l.includes("['Mild Chicken Tinola with Sayote and Rice'"));
+ assert.ok(a>=0&&b>=0);[lines[a],lines[b]]=[lines[b],lines[a]];await writeFile(rankingPath,lines.join('\n'));
  const {REVIEWED_RELEASE_REVISION:newRevision}=await import(pathToFileURL(path.join(second,'lib','reviewed-catalog-sync.mjs')).href);
  const firstRevision=JSON.parse(await readFile(path.join(original,'plan-revision.json'),'utf8')).revision;
  assert.notEqual(firstRevision,newRevision);
@@ -70,6 +71,7 @@ try{
  await page.locator('[data-ranked-auto-sync]').waitFor();
  const after=await page.evaluate(()=>JSON.parse(localStorage.getItem('nourishplan.v2')));
  const newRecipe=after.recipes.find(r=>r.name===newName);
+ assert.ok(newRecipe.tags.includes('birthday')&&newRecipe.tags.includes('media-noche'));
  assert.ok(newRecipe?.id.startsWith('reviewed-'));
  assert.notEqual(after.rankedPlanRevision,originalState.rankedPlanRevision);
  assert.ok(after.rankedPlanAutoUpdate.replaced>0);
