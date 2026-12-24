@@ -29,25 +29,25 @@ globalThis.document={title:"",addEventListener(){},body:{classList:{add(){},remo
 let serial=0;
 async function load(){await import("../app.js?senior-test="+serial++);return JSON.parse(storage.get("nourishplan.v2"));}
 const fresh=await load();
-assert.equal(fresh.recipes.length,221);
+assert.equal(fresh.recipes.length,227);
 const newRecipes=fresh.recipes.filter(isCuratedSeniorRecipe);
-assert.equal(newRecipes.length,69);
+assert.equal(newRecipes.length,75);
 assert.ok(newRecipes.every(r=>resolveRecipeVisual(r).status==="reviewed"));
-assert.equal(newRecipes.filter(r=>occasionTagsFor(r).includes("media-noche")).length,47);
+assert.equal(newRecipes.filter(r=>occasionTagsFor(r).includes("media-noche")).length,53);
 assert.ok(fresh.recipes.filter(hasChickenIngredient).every(r=>!r.tags.includes("media-noche")&&!occasionTagsFor(r).includes("media-noche")));
 assert.ok(fresh.recipes.some(r=>hasChickenIngredient(r)&&r.tags.includes("birthday")));
-assert.equal(newRecipes.filter(r=>occasionTagsFor(r).includes("birthday")).length,59);
+assert.equal(newRecipes.filter(r=>occasionTagsFor(r).includes("birthday")).length,65);
 assert.ok(fresh.recipes.filter(r=>!isCuratedSeniorRecipe(r)).every(r=>occasionTagsFor(r).length===0));
 assert.ok(!occasionTagsFor({...newRecipes.find(r=>r.name.includes("Halo-Halo")),steps:["Changed method"]}).length);
 assert.ok(newRecipes.filter(r=>occasionTagsFor(r).length).every(r=>occasionTagsFor(r).every(tag=>r.tags.includes(tag))));
 assert.match(app.innerHTML,/data-recipe-occasion="media-noche"/);
-assert.match(app.innerHTML,/Reviewed reflux-conscious \(69\)/);
+assert.match(app.innerHTML,/Reviewed reflux-conscious \(75\)/);
 buttons['[data-recipe-collection]'][0].click();
-assert.equal((app.innerHTML.match(/class="recipe-card"/g)||[]).length,69);
+assert.equal((app.innerHTML.match(/class="recipe-card"/g)||[]).length,75);
 buttons['[data-recipe-occasion]'][0].click();
-assert.equal((app.innerHTML.match(/class="recipe-card"/g)||[]).length,47);
+assert.equal((app.innerHTML.match(/class="recipe-card"/g)||[]).length,53);
 buttons['[data-recipe-occasion]'][1].click();
-assert.equal((app.innerHTML.match(/class="recipe-card"/g)||[]).length,59);
+assert.equal((app.innerHTML.match(/class="recipe-card"/g)||[]).length,65);
 buttons['[data-recipe-occasion]'][2].click();
 buttons['[data-recipe-kind]'][0].click();
 assert.equal((app.innerHTML.match(/class="recipe-card"/g)||[]).length,newRecipes.filter(r=>r.tags.includes("dessert")).length);
@@ -60,7 +60,7 @@ const date=(d)=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d
 old.plan[date(first)]={breakfast:retainedId};
 old.inventory.push({id:"test-stock",name:"custom grain",qty:7,unit:"cup"});
 storage.set("nourishplan.v2",JSON.stringify(old));const migrated=await load();
-assert.equal(migrated.recipes.length,221);
+assert.equal(migrated.recipes.length,227);
 assert.notEqual(migrated.plan[date(first)].breakfast,retainedId);
 assert.ok(migrated.archivedPlanSelections.some(x=>x.recipeId===retainedId));
 assert.equal(migrated.inventory.find(i=>i.id==="test-stock").qty,7);
@@ -69,11 +69,22 @@ const preSalad=structuredClone(migrated);
 preSalad.contentVersion=22;preSalad.recipes=preSalad.recipes.filter(r=>!r.tags.includes("salad")||r.name==="Gentle Papaya Pear Yogurt Salad"||!isCuratedSeniorRecipe(r));
 preSalad.plan=fillRollingMealPlan({recipes:preSalad.recipes,currentDate:new Date(),weeks:4,eligible:isSeniorMealCandidate}).plan;
 storage.set("nourishplan.v2",JSON.stringify(preSalad));const saladUpgrade=await load();
-assert.equal(saladUpgrade.recipes.length,221);
+assert.equal(saladUpgrade.recipes.length,227);
 assert.deepEqual(saladUpgrade.plan,preSalad.plan);
 assert.deepEqual(saladUpgrade.inventory,preSalad.inventory);
 assert.deepEqual(saladUpgrade.recipes.filter(r=>preSalad.recipes.some(old=>old.id===r.id)).map(r=>r.id),preSalad.recipes.map(r=>r.id));
 assert.deepEqual(await load(),saladUpgrade);
+
+const beforeSalmon=structuredClone(fresh);
+beforeSalmon.contentVersion=23;
+beforeSalmon.recipes=beforeSalmon.recipes.filter(r=>!["Steamed Salmon with Sayote and Brown Rice","Parchment-Baked Salmon with Kalabasa and Quinoa","Gentle Salmon Potato and Malunggay Soup","Salmon and Kalabasa Whole-Wheat Penne","Mild Salmon Pancit Bihon","Baked Salmon Oat Patties with Potato and Zucchini"].includes(r.name));
+beforeSalmon.plan=fillRollingMealPlan({recipes:beforeSalmon.recipes,currentDate:new Date(),weeks:4,eligible:isSeniorMealCandidate}).plan;
+storage.set("nourishplan.v2",JSON.stringify(beforeSalmon));const salmonUpgrade=await load();
+assert.equal(salmonUpgrade.recipes.length,227);
+assert.equal(salmonUpgrade.recipes.filter(r=>r.tags.includes("salmon")).length,8);
+assert.deepEqual(salmonUpgrade.plan,beforeSalmon.plan);
+assert.deepEqual(salmonUpgrade.inventory,beforeSalmon.inventory);
+assert.deepEqual(await load(),salmonUpgrade);
 
 const preFestive=structuredClone(migrated);
 preFestive.contentVersion=19;
@@ -83,8 +94,8 @@ const upgraded=await load();
 assert.deepEqual(upgraded.plan,migrated.plan);
 assert.deepEqual(upgraded.inventory,migrated.inventory);
 assert.deepEqual(upgraded.recipes.map(r=>r.id),migrated.recipes.map(r=>r.id));
-assert.equal(upgraded.recipes.filter(r=>r.tags.includes("media-noche")).length,47);
-assert.equal(upgraded.recipes.filter(r=>r.tags.includes("birthday")).length,59);
+assert.equal(upgraded.recipes.filter(r=>r.tags.includes("media-noche")).length,53);
+assert.equal(upgraded.recipes.filter(r=>r.tags.includes("birthday")).length,65);
 
 assert.ok(migrated.recipes.some(r=>r.id===retainedId));
 const sauce=migrated.recipes.find(r=>r.name==="Tomato-Free Kalabasa Tofu Pasta Sauce");
@@ -103,7 +114,7 @@ window.location.pathname="/recipes/"+newRecipes.find(r=>r.name.includes("Halo-Ha
 await load();
 assert.match(app.innerHTML,/Nutrition and reflux considerations/);
 assert.match(app.innerHTML,/Original NourishPlan recipe/);
-assert.equal(SENIOR_PROTEIN_RECIPES.length,24);
+assert.equal(SENIOR_PROTEIN_RECIPES.length,30);
 for (const r of ALL_SENIOR_RECIPES) {
   assert.ok(isCuratedSeniorRecipe(r));
   assert.ok(!refluxConsiderations(r).some(x=>/Acidic|Coffee|Mint|Spicy|Alcohol/.test(x)),r.name);
@@ -113,7 +124,7 @@ for (const r of ALL_SENIOR_RECIPES) {
 assert.ok(Object.values(migrated.plan).flatMap(Object.values).filter(Boolean).every(id=>isSeniorMealCandidate(migrated.recipes.find(r=>r.id===id))));
 const {NUTRITION_REFERENCE}=await import("../lib/nutrition-reference.mjs");
 assert.equal(NUTRITION_REFERENCE.protein*4+NUTRITION_REFERENCE.carbohydrates*4+NUTRITION_REFERENCE.fat*9,1700);
-assert.equal(newRecipes.filter(r=>r.tags.includes("fish")).length,13);
+assert.equal(newRecipes.filter(r=>r.tags.includes("fish")).length,19);
 assert.equal(newRecipes.filter(r=>r.tags.includes("chicken")).length,11);
 const edited=structuredClone(migrated);
 const id=edited.plan[date(first)].breakfast;
@@ -123,4 +134,4 @@ const rechecked=await load();
 assert.notEqual(rechecked.plan[date(first)].breakfast,id);
 assert.ok(rechecked.archivedPlanSelections.some(x=>x.recipeId===id));
 
-console.log("Senior collection: 69 reviewed recipes, curated and course filters, measured ingredients, trigger screening, visual safeguards, state migration, planner exclusions, source guidance and nutrition panel passed.");
+console.log("Senior collection: 75 reviewed recipes, curated and course filters, measured ingredients, trigger screening, visual safeguards, state migration, planner exclusions, source guidance and nutrition panel passed.");

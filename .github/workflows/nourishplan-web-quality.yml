@@ -36,6 +36,7 @@ jobs:
           node tests/cloud-sync.mjs
           node tests/senior-recipes.mjs
           node tests/senior-salads.mjs
+          node tests/salmon-recipes.mjs
           node tests/new-year-plan.mjs
           node tests/new-year-prices.mjs
           node tests/health-goal-recipes.mjs

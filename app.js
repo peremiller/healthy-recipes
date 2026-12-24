@@ -9,7 +9,7 @@ import { diabeticAlternativeFor, isDiabeticFriendlyRecipe } from "./lib/diabetic
 import { PREFERENCE_RULES, preferenceAlternativeFor, hasMilkIngredient, hasArrozCaldo } from "./lib/preference-alternatives.mjs";
 import { createNearbyDining } from "./lib/nearby-dining.mjs";
 import { resolveRecipeVisual, recipeVisualSignature } from "./lib/recipe-photos.mjs";
-import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, SENIOR_SALAD_RECIPES, ALL_SENIOR_RECIPES, SENIOR_GUIDANCE, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations } from "./lib/senior-recipes.mjs";
+import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, SENIOR_SALAD_RECIPES, SALMON_RECIPES, ALL_SENIOR_RECIPES, SENIOR_GUIDANCE, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations } from "./lib/senior-recipes.mjs";
 import { rankSalads, saladAssessment } from "./lib/salad-ranking.mjs";
 import { birthdaySettings, birthdayMenu, birthdayRestaurants } from "./lib/birthday-plan.mjs";
 import { newYearSettings, newYearMenu, GROCERY_GROUPS, BIRTHDAY_GROCERY_GROUPS, NEW_YEAR_RESTAURANTS, rankNewYearRecipes } from "./lib/new-year-plan.mjs";
@@ -257,7 +257,7 @@ const MEAL_VISUAL = {
   dinner: { color: "#91a5df", glow: "rgba(145, 165, 223, 0.35)" },
   snack: { color: "#e27d62", glow: "rgba(226, 125, 98, 0.35)" }
 };
-const CONTENT_VERSION = 23;
+const CONTENT_VERSION = 24;
 
 const PHOTOS = {
   oats: "https://images.unsplash.com/photo-1494390248081-4e521a5940db?auto=format&fit=crop&w=720&q=82",
@@ -891,6 +891,13 @@ function normalize(data) {
   if (previousContentVersion < 23) {
     const existing = new Set(normalized.recipes.map(item => recipeNameKey(item.name)));
     importedRecipes(SENIOR_SALAD_RECIPES).forEach(item => {
+      const key = recipeNameKey(item.name);
+      if (!existing.has(key)) { normalized.recipes.push(item); existing.add(key); }
+    });
+  }
+  if (previousContentVersion < 24) {
+    const existing = new Set(normalized.recipes.map(item => recipeNameKey(item.name)));
+    importedRecipes(SALMON_RECIPES).forEach(item => {
       const key = recipeNameKey(item.name);
       if (!existing.has(key)) { normalized.recipes.push(item); existing.add(key); }
     });
@@ -2180,6 +2187,8 @@ function refreshRecipeTags(item) {
   refreshOccasionTags(item);
   const salad = /\bsalads?\b/i.test(item.name) || item.tags.some(t=>/^salads?$/i.test(t));
   item.tags = [...new Set([...(salad?["salad"]:[]),...item.tags.filter(t=>!/^salads?$/i.test(t))])];
+  const salmon = isCuratedSeniorRecipe(item) && item.ingredients.some(i=>i.name.toLowerCase()==="boneless salmon fillet");
+  item.tags = [...new Set([...(salmon?["salmon"]:[]),...item.tags.filter(t=>t!=="salmon")])];
   return item;
 }
 function occasionTagsMarkup(item) {
@@ -2214,7 +2223,7 @@ function renderRecipes() {
   return `
     ${heading("Recipes", "Browse reviewed reflux-conscious meals for older adults, with measured ingredients and cooking instructions. Individual tolerance varies; nutrition estimates are not medical advice.", actions)}
     ${nutritionGuidanceMarkup()}
-    <div class="page-controls recipe-collection-controls"><div class="filter-row" role="group" aria-label="Recipe collection">${[["senior","Reviewed reflux-conscious"],["vegetarian","Vegetarian"],["fish","Fish"],["chicken","Chicken"],["archive","Archived · not for planner"]].map(([value,label]) => { const count=state.recipes.filter(r=>value==="archive"?!isCuratedSeniorRecipe(r):isCuratedSeniorRecipe(r)&&(value==="senior"||r.tags.includes(value))).length;return `<button class="chip ${recipeCollection===value?"active":""}" type="button" aria-pressed="${recipeCollection===value}" data-recipe-collection="${value}">${label} (${count})</button>`; }).join("")}</div>
+    <div class="page-controls recipe-collection-controls"><div class="filter-row" role="group" aria-label="Recipe collection">${[["senior","Reviewed reflux-conscious"],["vegetarian","Vegetarian"],["fish","Fish"],["salmon","Salmon"],["chicken","Chicken"],["archive","Archived · not for planner"]].map(([value,label]) => { const count=state.recipes.filter(r=>value==="archive"?!isCuratedSeniorRecipe(r):isCuratedSeniorRecipe(r)&&(value==="senior"||r.tags.includes(value))).length;return `<button class="chip ${recipeCollection===value?"active":""}" type="button" aria-pressed="${recipeCollection===value}" data-recipe-collection="${value}">${label} (${count})</button>`; }).join("")}</div>
       ${recipeCollection==="archive"?'<p class="diabetes-planner-note">Archived for reference only. These recipes are not reviewed for senior reflux needs and cannot be planned. Some contain common reflux triggers.</p>':""}
       <div class="filter-row" role="group" aria-label="Reviewed recipe course">${[["all","All courses"],["main","Mains"],["pasta","Pasta"],["noodles","Noodles"],["soup","Soups"],["side","Sides"],["salad","Salads"],["appetizer","Appetizers"],["dessert","Desserts"],["beverage","Drinks"],["sauce","Sauces"]].map(([value,label]) => `<button class="chip ${recipeKind === value ? "active" : ""}" type="button" aria-pressed="${recipeKind === value}" data-recipe-kind="${value}">${label}</button>`).join("")}</div>
       ${recipeCollection === "archive" ? "" : `<div class="filter-row occasion-filters" role="group" aria-label="Celebration"><button class="chip ${recipeOccasion === "all" ? "active" : ""}" type="button" data-recipe-occasion="all" aria-pressed="${recipeOccasion === "all"}">All occasions</button>${OCCASIONS.map(o => { const count=state.recipes.filter(r=>occasionTagsFor(r).includes(o.key)&&(recipeCollection==="senior"||r.tags.includes(recipeCollection))).length;return `<button class="chip ${recipeOccasion===o.key?"active":""}" type="button" data-recipe-occasion="${o.key}" aria-pressed="${recipeOccasion===o.key}">${esc(o.label)} (${count})</button>`; }).join("")}</div>${recipeOccasion==="media-noche"?'<p class="muted">Plan your festive dinner earlier if late eating worsens reflux. Enjoy individual portions according to comfort.</p>':""}`}

@@ -72,7 +72,7 @@ try {
  assert.equal(await page.locator("[data-ny-slot]").count(),10);
  assert.equal(await page.locator("[data-ny-guests]").inputValue(),"4");
  assert.equal(await page.locator("[data-ny-choice=main]").inputValue(),"Baked Cod with Kalabasa and Quinoa");
- assert.equal(await page.locator("[data-ny-ranked-recipe]").count(),47);
+ assert.equal(await page.locator("[data-ny-ranked-recipe]").count(),53);
  await page.locator("[data-ny-guests]").fill("5");await page.locator("[data-ny-guests]").press("Tab");
  assert.equal(await page.evaluate(()=>localStorage.getItem("nourishplan.birthday.v1")),storedBirthday);
  await page.goto(origin+"/birthday");await page.locator("[data-ny-guests]").waitFor();

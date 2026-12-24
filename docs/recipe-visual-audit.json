@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "reviewedAt": "2026-12-24",
-  "scope": "All 221 managed NourishPlan recipes and their rendering surfaces",
-  "managedRecipes": 221,
+  "scope": "All 227 managed NourishPlan recipes and their rendering surfaces",
+  "managedRecipes": 227,
   "originalUniqueSharedPhotos": 44,
-  "reviewedRecipeIllustrations": 221,
-  "runtimeAssets": 16,
-  "runtimeAssetBytes": 5371322,
-  "method": "All 44 original shared photographs were visually inspected. Original source PDF photos were checked against the current normalized recipes. Mismatches were replaced with recipe-specific generated illustrations using the actual ingredients and preparation methods. Every generated cell was visually reviewed in reading order for its main protein, carbohydrate, prepared form and sides. A targeted correction on atlas 02 removed unlisted sesame-like garnish from chicken adobo. On December 24, 2026, five additional 4×3 AI-generated atlases covering all 60 reviewed senior recipes were inspected visually, cell by cell, for the intended dish identity, main ingredients, method and visible sides. Matching signatures were captured; minor plating variation, garnish flecks and portions are illustrative. On December 24, 2026, a 3×3 generated salad atlas was visually checked cell by cell against the nine new ingredient lists; small herb flecks were matched to listed parsley or basil. These are representative illustrations, not portion measurements.",
+  "reviewedRecipeIllustrations": 227,
+  "runtimeAssets": 17,
+  "runtimeAssetBytes": 5584524,
+  "method": "All 44 original shared photographs were visually inspected. Original source PDF photos were checked against the current normalized recipes. Mismatches were replaced with recipe-specific generated illustrations using the actual ingredients and preparation methods. Every generated cell was visually reviewed in reading order for its main protein, carbohydrate, prepared form and sides. A targeted correction on atlas 02 removed unlisted sesame-like garnish from chicken adobo. On December 24, 2026, five additional 4×3 AI-generated atlases covering all 60 reviewed senior recipes were inspected visually, cell by cell, for the intended dish identity, main ingredients, method and visible sides. Matching signatures were captured; minor plating variation, garnish flecks and portions are illustrative. On December 24, 2026, a 3×3 generated salad atlas was visually checked cell by cell against the nine new ingredient lists; small herb flecks were matched to listed parsley or basil. These are representative illustrations, not portion measurements. On December 24, 2026, the six-cell salmon atlas was visually checked in reading order against the main ingredients and preparation; any browned edge or herb flecks are illustrative. Skinless fish and no pepper are required in the written recipes.",
   "labelRequired": "Recipe illustration",
   "quantityNote": "Illustrated portions and counts are not measurement guides; follow the written ingredient quantities.",
   "unsupportedRecipePolicy": "There is no generic stock-photo fallback. Changed ingredient names or preparation methods invalidate managed imagery. Unknown recipes require review. User photos require explicit confirmation bound to the photo URL, recipe name, ingredient list and method. User-confirmed photos are never described as reviewed by the app.",
@@ -2899,6 +2899,78 @@
         }
       ],
       "limitations": "AI-generated recipe illustration, not a photograph of a cooked recipe. Follow written ingredients and quantities."
+    },
+    {
+      "sheet": 17,
+      "path": "/assets/food/recipe-atlas-17.webp",
+      "kind": "illustration",
+      "label": "Recipe illustration",
+      "reviewedAt": "2026-12-24",
+      "tool": "image_gen built-in",
+      "prompt": "3 by 2 photographic atlas of six separately plated cooked salmon recipes; correct listed accompaniments, no citrus or chili, no text.",
+      "width": 1536,
+      "height": 1024,
+      "columns": 3,
+      "rows": 2,
+      "sha256": "7142a4a9ff327174a3f405c07d682123caa0269811d547acbe3c1de6fde584af",
+      "bytes": 213202,
+      "limitations": "AI-generated, not a photograph of a cooked recipe. Follow written ingredients and preparation.",
+      "cells": [
+        {
+          "index": 222,
+          "name": "Steamed Salmon with Sayote and Brown Rice",
+          "column": 0,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Main ingredients and preparation are visually matched. Plating, browned edges, herb flecks and serving sizes are illustrative; follow the written skinless, mild recipe.",
+          "kind": "illustration"
+        },
+        {
+          "index": 223,
+          "name": "Parchment-Baked Salmon with Kalabasa and Quinoa",
+          "column": 1,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Main ingredients and preparation are visually matched. Plating, browned edges, herb flecks and serving sizes are illustrative; follow the written skinless, mild recipe.",
+          "kind": "illustration"
+        },
+        {
+          "index": 224,
+          "name": "Gentle Salmon Potato and Malunggay Soup",
+          "column": 2,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Main ingredients and preparation are visually matched. Plating, browned edges, herb flecks and serving sizes are illustrative; follow the written skinless, mild recipe.",
+          "kind": "illustration"
+        },
+        {
+          "index": 225,
+          "name": "Salmon and Kalabasa Whole-Wheat Penne",
+          "column": 0,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Main ingredients and preparation are visually matched. Plating, browned edges, herb flecks and serving sizes are illustrative; follow the written skinless, mild recipe.",
+          "kind": "illustration"
+        },
+        {
+          "index": 226,
+          "name": "Mild Salmon Pancit Bihon",
+          "column": 1,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Main ingredients and preparation are visually matched. Plating, browned edges, herb flecks and serving sizes are illustrative; follow the written skinless, mild recipe.",
+          "kind": "illustration"
+        },
+        {
+          "index": 227,
+          "name": "Baked Salmon Oat Patties with Potato and Zucchini",
+          "column": 2,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Main ingredients and preparation are visually matched. Plating, browned edges, herb flecks and serving sizes are illustrative; follow the written skinless, mild recipe.",
+          "kind": "illustration"
+        }
+      ]
     }
   ],
   "reviewedLegacyMethodVariants": 8,

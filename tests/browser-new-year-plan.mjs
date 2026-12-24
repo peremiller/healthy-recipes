@@ -34,7 +34,7 @@ try {
     await page.goto(origin+'/new-years-eve');await page.getByRole('heading',{name:'New Year’s Eve feast'}).waitFor();
     assert.equal(await page.locator('[data-ny-slot]').count(),10);
     assert.equal(await page.locator('.ny-dish-image [data-visual-kind="illustration"]').count(),10);
-    assert.equal(await page.locator('[data-ny-ranked-recipe]').count(),47);
+    assert.equal(await page.locator('[data-ny-ranked-recipe]').count(),53);
     assert.ok((await page.locator('[data-ny-ranked-recipe]').allTextContents()).every(t=>!/\bchicken\b/i.test(t)));
     assert.equal(await page.locator('.ny-restaurant').count(),5);
     const amount=async key=>Number(await page.locator('[data-ny-budget="'+key+'"]').getAttribute('data-ny-amount'));
@@ -69,7 +69,7 @@ try {
     assert.ok(await page.locator('[data-ny-check]').first().isChecked());
     assert.equal(await page.locator('[data-ny-scope]').inputValue(),'dinner');
     await page.locator('[data-ny-reset]').click();
-    assert.equal(await page.locator('[data-ny-ranked-recipe]').count(),47);
+    assert.equal(await page.locator('[data-ny-ranked-recipe]').count(),53);
     await page.locator('[data-ny-ranking-course]').selectOption('beverage');
     assert.equal(await page.locator('[data-ny-ranked-recipe]').count(),2);
     await page.locator('[data-ny-ranking-course]').selectOption('salad');
