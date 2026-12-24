@@ -68,6 +68,8 @@ assert.deepEqual(await load(),migrated);
 const preSalad=structuredClone(migrated);
 preSalad.contentVersion=22;preSalad.recipes=preSalad.recipes.filter(r=>!r.tags.includes("salad")||r.name==="Gentle Papaya Pear Yogurt Salad"||!isCuratedSeniorRecipe(r));
 preSalad.plan=fillRollingMealPlan({recipes:preSalad.recipes,currentDate:new Date(),weeks:4,eligible:isSeniorMealCandidate}).plan;
+// v22 predates ranked-slot provenance; do not carry synthetic future markers from the fixture clone.
+for(const key of ["rankedPlanAuto","rankedPlanManual","rankedPlanVersion","rankedPlanRevision","reviewedCatalogManifest","reviewedCatalogRelease","rankedPlanAutoUpdate","rankedPlanUndo"])delete preSalad[key];
 storage.set("nourishplan.v2",JSON.stringify(preSalad));const saladUpgrade=await load();
 assert.equal(saladUpgrade.recipes.length,227);
 assert.deepEqual(saladUpgrade.plan,preSalad.plan);
@@ -79,6 +81,7 @@ const beforeSalmon=structuredClone(fresh);
 beforeSalmon.contentVersion=23;
 beforeSalmon.recipes=beforeSalmon.recipes.filter(r=>!["Steamed Salmon with Sayote and Brown Rice","Parchment-Baked Salmon with Kalabasa and Quinoa","Gentle Salmon Potato and Malunggay Soup","Salmon and Kalabasa Whole-Wheat Penne","Mild Salmon Pancit Bihon","Baked Salmon Oat Patties with Potato and Zucchini"].includes(r.name));
 beforeSalmon.plan=fillRollingMealPlan({recipes:beforeSalmon.recipes,currentDate:new Date(),weeks:4,eligible:isSeniorMealCandidate}).plan;
+for(const key of ["rankedPlanAuto","rankedPlanManual","rankedPlanVersion","rankedPlanRevision","reviewedCatalogManifest","reviewedCatalogRelease","rankedPlanAutoUpdate","rankedPlanUndo"])delete beforeSalmon[key];
 storage.set("nourishplan.v2",JSON.stringify(beforeSalmon));const salmonUpgrade=await load();
 assert.equal(salmonUpgrade.recipes.length,227);
 assert.equal(salmonUpgrade.recipes.filter(r=>r.tags.includes("salmon")).length,8);

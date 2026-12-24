@@ -7,7 +7,8 @@ import { HERB_SEASONINGS, HERB_GROUPS, HERB_PRICE_DATE, SODIUM_SOURCE, herbSeaso
 import { ingredientGuidance, ingredientVisual, brandExample, GROCERY_HEALTH_SOURCE } from "./lib/grocery-guidance.mjs";
 import { EMPTY_LOCATION, STORE_AREAS, locationIsUsable, validPosition, locationFromPosition, LOCATION_TARGET_ACCURACY_METERS, LOCATION_MAX_AGE_MS } from "./lib/store-location.mjs";
 import { fillRollingMealPlan, rollingMealDates, MEAL_TYPES } from "./lib/meal-plan.mjs";
-import { fillRankedMealPlan, rankedPlanStats, planSlotSource } from "./lib/ranked-meal-plan.mjs";
+import { fillRankedMealPlan, rankedPlanStats, planSlotSource, rankedPlanRevision, rankedAutoRefreshDates } from "./lib/ranked-meal-plan.mjs";
+import { currentReviewedManifest, syncReviewedCatalog, REVIEWED_RELEASE_REVISION } from "./lib/reviewed-catalog-sync.mjs";
 import { diabeticAlternativeFor, isDiabeticFriendlyRecipe } from "./lib/diabetic-alternatives.mjs";
 import { PREFERENCE_RULES, preferenceAlternativeFor, hasMilkIngredient, hasArrozCaldo } from "./lib/preference-alternatives.mjs";
 import { createNearbyDining } from "./lib/nearby-dining.mjs";
@@ -744,6 +745,9 @@ function seed() {
     recipes,
     plan: completedPlan.plan,
     rankedPlanVersion: 1,
+    rankedPlanRevision: rankedPlanRevision(recipes),
+    reviewedCatalogRelease: REVIEWED_RELEASE_REVISION,
+    reviewedCatalogManifest: currentReviewedManifest(),
     rankedPlanAuto: completedPlan.auto,
     rankedPlanManual: {},
     archivedPlanSelections: [],
@@ -798,8 +802,19 @@ function normalizeSeniorPlan(data, ensureCoverage = false) {
       const future=dates.filter(date=>date>=todayISO());
       const proposed=fillRankedMealPlan({plan:data.plan,recipes:data.recipes,dates:future,refresh:true,replaceSaved:true});
       applyRankedPlanResult(data,proposed);
+      data.rankedPlanRevision=rankedPlanRevision(data.recipes);
     }
     data.rankedPlanVersion=1;
+    changed=true;
+  }
+  const revision=rankedPlanRevision(data.recipes);
+  if(data.rankedPlanRevision!==revision){
+    const future=rankedAutoRefreshDates({plan:data.plan,auto:data.rankedPlanAuto,today:todayISO(),dates});
+    const previous=data.rankedPlanRevision;
+    const refreshed=fillRankedMealPlan({plan:data.plan,recipes:data.recipes,auto:data.rankedPlanAuto,manual:data.rankedPlanManual,dates:future,refresh:true});
+    applyRankedPlanResult(data,refreshed);
+    data.rankedPlanRevision=revision;
+    data.rankedPlanAutoUpdate={at:new Date().toISOString(),replaced:refreshed.changes.filter(c=>c.from).length,added:refreshed.changes.filter(c=>!c.from).length,reason:previous?"Reviewed catalog or rankings changed":"Automatic plan tracking enabled"};
     changed=true;
   }
   const completed=fillRankedMealPlan({plan:data.plan,recipes:data.recipes,auto:data.rankedPlanAuto,manual:data.rankedPlanManual,dates});
@@ -938,9 +953,13 @@ function normalize(data) {
     }
   });
   normalized.recipes = normalized.recipes.map(migrateRecipeSeasoning);
+  const catalog=syncReviewedCatalog({recipes:normalized.recipes,manifest:normalized.reviewedCatalogManifest,makeRecipe:definition=>importedRecipes([definition])[0]});
+  normalized.recipes=catalog.recipes;
+  normalized.reviewedCatalogManifest=catalog.manifest;
+  normalized.reviewedCatalogRelease=REVIEWED_RELEASE_REVISION;
   const deduped = dedupeRecipes(normalized.recipes);
   normalized.recipes = deduped.recipes.map(refreshRecipeTags);
-  Object.values(normalized.plan).forEach((dayPlan) => {
+  [normalized.plan,normalized.rankedPlanAuto||{},normalized.rankedPlanManual||{}].flatMap(map=>Object.values(map)).forEach((dayPlan) => {
     if (!dayPlan || typeof dayPlan !== "object") return;
     MEALS.forEach((meal) => {
       if (deduped.redirects.has(dayPlan[meal])) dayPlan[meal] = deduped.redirects.get(dayPlan[meal]);
@@ -1022,15 +1041,21 @@ function updateCloudStatusUI() {
   });
 }
 
+function plannerSyncStamp(data){
+  const ordered=record=>Object.entries(record||{}).sort(([a],[b])=>a.localeCompare(b)).map(([date,slots])=>[date,MEALS.map(meal=>slots?.[meal]||null)]);
+  return JSON.stringify([data?.reviewedCatalogRelease||null,data?.rankedPlanRevision||null,ordered(data?.plan),ordered(data?.rankedPlanAuto),ordered(data?.rankedPlanManual)]);
+}
 cloudSync = createCloudSync({
   url: SUPABASE_URL,
   publishableKey: SUPABASE_PUBLISHABLE_KEY,
   storage: localStorage,
   getLocalState: () => state,
   applyRemoteState: (payload) => {
+    const before=plannerSyncStamp(payload);
     state = normalize(payload);
     persistLocalState();
     render();
+    return before!==plannerSyncStamp(state);
   },
   onStatus: (nextStatus) => {
     cloudStatus = nextStatus;
@@ -1714,7 +1739,8 @@ function rankedPlannerMarkup(dates,scope){
   const saved=sources.filter(s=>s==="saved").length, manual=sources.filter(s=>s==="manual").length;
   const dateText=scope==="day"?"day":scope==="wellness"?"next 7 days":"week";
   const canUndo=state.rankedPlanUndo?.changes?.some(c=>c.date>=todayISO()&&planFor(c.date)[c.meal]===c.to&&planSlotSource(state.plan,state.rankedPlanAuto,state.rankedPlanManual,c.date,c.meal)==="ranked");
-  return `<section class="surface ranked-planner" data-ranked-planner><div class="ranked-planner-heading"><div><h2>Ranked meal plan</h2><p>Higher-ranked meals are prioritized, with protein, produce and starch variety. New slots fill automatically; your choices stay saved.</p></div><a href="/meal-ranking" data-route>View meal rankings ${icon("ph-arrow-right")}</a></div>
+  return `<section class="surface ranked-planner" data-ranked-planner><div class="ranked-planner-heading"><div><h2>Ranked meal plan</h2><p>Higher-ranked meals are prioritized, with protein, produce and starch variety. Future automatic slots refresh when reviewed recipes or rankings change; your choices stay saved.</p></div><a href="/meal-ranking" data-route>View meal rankings ${icon("ph-arrow-right")}</a></div>
+    <div class="ranked-auto-sync" data-ranked-auto-sync><span class="ranked-auto-dot" aria-hidden="true"></span><strong>Auto-update enabled</strong><span>${state.rankedPlanAutoUpdate?`Last automatic refresh: ${esc(new Date(state.rankedPlanAutoUpdate.at).toLocaleString("en-PH",{dateStyle:"medium",timeStyle:"short"}))} · ${state.rankedPlanAutoUpdate.replaced} replaced · ${state.rankedPlanAutoUpdate.added} filled`:"Current reviewed catalog and rankings are in use."}</span><span data-ranked-release-status hidden></span></div>
     <div class="ranked-plan-stats"><div><strong data-rank-top-half>${stats.topHalf}/${stats.count}</strong><span>Top-half category ranks</span></div><div><strong>${stats.unique}</strong><span>Different recipes</span></div><div><strong>${stats.vegetables.length}</strong><span>Different vegetables</span></div><div><strong>${stats.fruitDays}/${dates.length}</strong><span>Days with fruit</span></div></div>
     <p class="ranked-plan-note">Ingredient-based variety, not measured nutrient adequacy. ${saved?`${saved} older saved slot${saved===1?"":"s"} preserved; choose whether to include them in a refresh. `:""}${manual?`${manual} manual choice${manual===1?"":"s"} protected. `:""}Meals and serving needs vary; no low-calorie bonus or weight-loss target is used. </p><p class="ranked-plan-note">Protein variety: ${esc(stats.proteinTypes.map(p=>({fish:"fish",chicken:"chicken",soy:"tofu/soy",egg:"eggs","dairy/soy":"yogurt/soy",legume:"legumes",other:"other"})[p]).join(", ")||"No meals planned")}. Calcium-rich ingredient options (fortified soy or pasteurized yogurt): ${stats.calciumDays}/${dates.length} days. Check individual tolerance and swap as needed.</p>
     <div class="ranked-plan-actions">${future.length?`<button class="button" type="button" data-ranked-refresh="${scope}">Review ranked ${dateText}</button><button class="button secondary" type="button" data-ranked-refresh="rolling">Review next 4 weeks</button>`:"<span class='muted'>Past dates are preserved.</span>"}${canUndo?'<button class="button secondary" type="button" data-ranked-undo>Undo last refresh</button>':""}</div>
@@ -3406,7 +3432,9 @@ window.addEventListener("popstate", render);
 window.addEventListener("storage", (event) => {
   if (event.key !== LS || !event.newValue) return;
   try {
-    state = normalize(JSON.parse(event.newValue));
+    const incoming=JSON.parse(event.newValue),before=plannerSyncStamp(incoming);
+    state = normalize(incoming);
+    if(before!==plannerSyncStamp(state))persistLocalState();
     render();
   } catch {}
 });
@@ -3485,19 +3513,65 @@ if (window.opener && new URLSearchParams(location.search).get("pulsefit-sync") =
   // App startup and any cloud hydration can finish after window load.
   setTimeout(() => window.opener?.postMessage({type:"pulsefit:ready",version:1}, PULSEFIT_ORIGIN), 1600);
 }
-window.addEventListener("online", () => { cloudSync.pullNow({ announce: true }); nearbyDining.refreshIfNeeded(); });
+let releaseCheckBusy=false;
+let releaseUpdatePending=false;
+async function checkRankedRelease({checkWorker=false}={}){
+  if(releaseCheckBusy||typeof window.fetch!=="function"||typeof navigator==="undefined"||navigator.onLine===false)return releaseUpdatePending;
+  releaseCheckBusy=true;
+  try{
+    const sw=navigator.serviceWorker;
+    if(checkWorker&&sw){
+      let reg;try{reg=await sw.getRegistration();}catch{}
+      if(reg){try{await reg.update();}catch{} if(reg.installing||reg.waiting)return true;}
+    }
+    const response=await window.fetch("/plan-revision.json",{cache:"no-store",credentials:"same-origin"});
+    if(!response.ok)return false;
+    const release=await response.json();
+    if(!/^[a-f0-9]{16}$/.test(release.revision||""))return false;
+    releaseUpdatePending=release.revision!==REVIEWED_RELEASE_REVISION;
+    if(releaseUpdatePending){
+      const status=$("[data-ranked-release-status]");
+      if(status){status.hidden=false;status.textContent="New reviewed release ready. Applying when editing and cloud saves are finished.";}
+      if(!$("#modalRoot .modal")&&!cloudSync.snapshot().dirty&&typeof window.location.reload==="function"){
+        // Avoid a reload loop if a CDN/browser temporarily returns a mixed release.
+        const attemptKey="nourishplan.release-reload";
+        let last;try{last=JSON.parse(window.sessionStorage?.getItem(attemptKey)||"null");}catch{}
+        if(last?.revision!==release.revision||Date.now()-Number(last.at)>60000){
+          try{window.sessionStorage?.setItem(attemptKey,JSON.stringify({revision:release.revision,at:Date.now()}));}catch{}
+          persistLocalState();
+          window.location.reload();
+        }
+      }
+    }
+    return releaseUpdatePending;
+  }catch{return releaseUpdatePending;}
+  finally{releaseCheckBusy=false;}
+}
+let cloudRuntimeStarted=false;
+async function refreshPlannerRuntime({announce=false,checkWorker=false}={}){
+  const waiting=await checkRankedRelease({checkWorker});
+  if(waiting)return;
+  if(!$("#modalRoot .modal")&&keepRollingMealPlanComplete())render();
+  if(!cloudRuntimeStarted){cloudRuntimeStarted=true;await cloudSync.initialize();}
+  else cloudSync.pullNow({announce});
+  nearbyDining.refreshIfNeeded();
+}
+if(typeof navigator!=="undefined"&&navigator.serviceWorker?.addEventListener){
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{void checkRankedRelease();});
+}
+window.addEventListener("online", () => { void refreshPlannerRuntime({announce:true,checkWorker:true}); });
 window.addEventListener("offline", () => nearbyDining.handleOffline());
 if (typeof document.addEventListener === "function") {
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") { cloudSync.pullNow(); nearbyDining.refreshIfNeeded(); }
+    if (document.visibilityState === "visible") { void refreshPlannerRuntime({checkWorker:true}); }
   });
 }
 
 render();
-cloudSync.initialize();
+void refreshPlannerRuntime({checkWorker:true});
 nearbyDining.initialize();
 if (typeof window.setInterval === "function") {
   window.setInterval(() => {
-    if (!document.visibilityState || document.visibilityState === "visible") { cloudSync.pullNow(); nearbyDining.refreshIfNeeded(); }
+    if (!document.visibilityState || document.visibilityState === "visible") { void refreshPlannerRuntime({checkWorker:true}); }
   }, 30000);
 }

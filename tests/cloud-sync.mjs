@@ -133,3 +133,26 @@ await second.sync.signOut();
 assert.equal(second.sync.snapshot().signedIn, false);
 
 console.log("Cloud sync checks passed: upload, multi-device download, queued edits, revision updates, and stale-write protection.");
+
+
+// The current app upgrades an old cloud plan in applyRemoteState and returns
+// true. The upgraded winning revision should be saved, not just cached locally.
+const migrationCloud=fakeCloud();
+const seedClient=client(migrationCloud,{plan:{monday:'old-auto'},rankedPlanRevision:'old'});
+await seedClient.sync.signIn(USER.email,'correct-horse');
+let migratedPayload;
+const migrating=createCloudSync({
+  url:'https://example.supabase.co',publishableKey:'sb_publishable_test',storage:memoryStorage(),fetchImpl:migrationCloud.fetchImpl,
+  getLocalState:()=>migratedPayload,
+  applyRemoteState(payload){
+    migratedPayload=structuredClone(payload);
+    if(payload.rankedPlanRevision==='new')return false;
+    migratedPayload.rankedPlanRevision='new';migratedPayload.plan.monday='new-auto';return true;
+  }
+});
+await migrating.signIn(USER.email,'correct-horse');
+await migrating.pushNow();
+assert.equal(migrationCloud.getRow().payload.rankedPlanRevision,'new');
+assert.equal(migrationCloud.getRow().payload.plan.monday,'new-auto');
+assert.equal(migrationCloud.getRow().revision,2);
+console.log('Cloud reviewed-plan migration writes the upgraded winning revision once.');

@@ -3358,3 +3358,9 @@ html :is(.tabs,.toolbar,.filter-bar,.filters,.actions,.button-row,.dialog-action
 .ranked-change small{font-size:11px;color:var(--muted)}
 .ranked-change strong{font-size:14px;overflow-wrap:anywhere}
 @media(max-width:650px){.ranked-plan-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ranked-plan-actions .button{flex:1;white-space:normal}.ranked-planner{padding:13px}}
+
+.ranked-auto-sync{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--sage-50);font-size:12px;color:var(--ink)}
+.ranked-auto-sync>strong{font-size:12px;color:var(--forest-700)}
+.ranked-auto-sync>span:not(.ranked-auto-dot){color:var(--muted)}
+.ranked-auto-dot{width:8px;height:8px;flex:0 0 8px;background:#2f7d4a;border-radius:50%}
+.ranked-auto-sync [data-ranked-release-status]{flex-basis:100%}
