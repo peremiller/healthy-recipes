@@ -98,3 +98,8 @@ dining.handleOffline();
 assert.doesNotMatch(dining.renderMeal(meal("Lean Chicken Tinola Bowl")), /Denny|Suggested meal:/, "do not show fallback venues as open from an expired/offline check");
 console.log("Per-meal menu checks passed: primary-first ranking, explained similar-meal fallback, verified menu provenance, open-only results, program meals, dietary exclusions and unchanged plans.");
 
+
+assert.equal(menuMatchesForMeal(meal("Chicken and Kalabasa Rice Bowl"), {brand:"Heybo"})[0].name, "Rodeo Drive (baked herb-crusted chicken, roasted pumpkin and grains)");
+assert.equal(menuMatchesForMeal(meal("Baked Salmon Quinoa and Green Bean Salad"), {brand:"SaladStop!"})[0].name, "Kokoro (salmon and warm quinoa)");
+assert.equal(menuMatchesForMeal(meal("Baked Tortang Talong with Rice"), {brand:"MESA"})[0].name, "Tortang Talong Classic");
+assert.equal(menuMatchesForMeal(meal("Gentle Salmon Potato and Malunggay Soup"), {brand:"Heybo"}).length,0);
