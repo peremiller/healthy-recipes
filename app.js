@@ -2,6 +2,7 @@
 
 import { containsCitrus, replaceCitrusInState } from "./lib/citrus-free.mjs";
 import { haversineKm } from "./lib/geo.mjs";
+import { recipeSeasoningProfile, SEASONING_GUIDANCE } from "./lib/recipe-seasonings.mjs";
 import { HERB_SEASONINGS, HERB_GROUPS, HERB_PRICE_DATE, SODIUM_SOURCE, herbSeasoning, isOptionalHerb } from "./lib/herb-seasonings.mjs";
 import { ingredientGuidance, ingredientVisual, brandExample, GROCERY_HEALTH_SOURCE } from "./lib/grocery-guidance.mjs";
 import { EMPTY_LOCATION, STORE_AREAS, locationIsUsable, validPosition, locationFromPosition, LOCATION_TARGET_ACCURACY_METERS, LOCATION_MAX_AGE_MS } from "./lib/store-location.mjs";
@@ -10,7 +11,7 @@ import { diabeticAlternativeFor, isDiabeticFriendlyRecipe } from "./lib/diabetic
 import { PREFERENCE_RULES, preferenceAlternativeFor, hasMilkIngredient, hasArrozCaldo } from "./lib/preference-alternatives.mjs";
 import { createNearbyDining } from "./lib/nearby-dining.mjs";
 import { resolveRecipeVisual, recipeVisualSignature } from "./lib/recipe-photos.mjs";
-import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, SENIOR_SALAD_RECIPES, SALMON_RECIPES, ALL_SENIOR_RECIPES, SENIOR_GUIDANCE, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations } from "./lib/senior-recipes.mjs";
+import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, SENIOR_SALAD_RECIPES, SALMON_RECIPES, ALL_SENIOR_RECIPES, SENIOR_GUIDANCE, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations, migrateRecipeSeasoning } from "./lib/senior-recipes.mjs";
 import { rankSalads, saladAssessment } from "./lib/salad-ranking.mjs";
 import { birthdaySettings, birthdayMenu, birthdayRestaurants } from "./lib/birthday-plan.mjs";
 import { newYearSettings, newYearMenu, GROCERY_GROUPS, BIRTHDAY_GROCERY_GROUPS, NEW_YEAR_RESTAURANTS, rankNewYearRecipes } from "./lib/new-year-plan.mjs";
@@ -258,7 +259,7 @@ const MEAL_VISUAL = {
   dinner: { color: "#91a5df", glow: "rgba(145, 165, 223, 0.35)" },
   snack: { color: "#e27d62", glow: "rgba(226, 125, 98, 0.35)" }
 };
-const CONTENT_VERSION = 24;
+const CONTENT_VERSION = 25;
 
 const PHOTOS = {
   oats: "https://images.unsplash.com/photo-1494390248081-4e521a5940db?auto=format&fit=crop&w=720&q=82",
@@ -916,6 +917,7 @@ function normalize(data) {
       item.visualMode = MANAGED_RECIPE_NAMES.has(item.name) || MANAGED_PHOTO_URLS.has(item.image) ? "auto" : "custom";
     }
   });
+  normalized.recipes = normalized.recipes.map(migrateRecipeSeasoning);
   const deduped = dedupeRecipes(normalized.recipes);
   normalized.recipes = deduped.recipes.map(refreshRecipeTags);
   Object.values(normalized.plan).forEach((dayPlan) => {
@@ -1513,7 +1515,7 @@ function shell(route, body) {
           <label class="global-search">${icon("ph-magnifying-glass")}<input id="globalSearch" type="search" aria-label="Search recipes, ingredients and meals" placeholder="Search recipes, ingredients, meals…" /><span class="search-key">⌘ K</span></label>
           ${route.section === "planner" || route.section === "meal-map" ? `<div class="topbar-actions"><button class="icon-button" type="button" aria-label="Notifications">${icon("ph-bell")}</button><span class="today-date">${fmtDateWithYear()}</span></div>` : ""}
         </header>
-        <main class="content" id="mainContent" tabindex="-1">${["planner", "daily-wellness", "meal-map", "recipes"].includes(route.section) || route.detail === "recipe" ? `${nearbyDining.renderControls()}<p class="recipe-visual-note">Food previews are AI-generated recipe illustrations, where reviewed. Custom or changed recipes may need image review. Follow the written ingredients. Restaurant suggestions are not reflux or medical recommendations; confirm preparation, ingredients, salt, fat and personal tolerance before ordering.</p>` : ""}${body}</main>
+        <main class="content" id="mainContent" tabindex="-1">${["planner", "daily-wellness", "meal-map", "recipes"].includes(route.section) || route.detail === "recipe" ? `${nearbyDining.renderControls()}<p class="recipe-visual-note">Food previews are AI-generated recipe illustrations, where reviewed; small amounts of herbs may not be visible. Custom or changed recipes may need image review. Follow the written ingredients. Restaurant suggestions are not reflux or medical recommendations; confirm preparation, ingredients, salt, fat and personal tolerance before ordering.</p>` : ""}${body}</main>
       </section>
     </div>`;
 }
@@ -2168,12 +2170,28 @@ function renderDayPlanner() {
 function nutritionGuidanceMarkup() {
   return `<details class="surface detail-section nutrition-guidance" style="margin:0 0 16px"><summary><strong>Healthy meals and reflux guidance</strong></summary>
     <p>Choose varied meals with protein, grains or root crops, vegetables, fruit and calcium-rich foods. Older adults need adequate energy and protein, not restrictive diets. Fortified foods can provide calcium, vitamin D and B12; discuss individual needs and supplements with a clinician.</p>
-    <p>Reflux triggers are individual. Tomatoes, acidic fruit, coffee, chocolate, mint, alcohol, spicy and rich foods may cause symptoms. If nighttime reflux occurs, allow three hours between eating and lying down. Seek medical advice for persistent symptoms or difficulty swallowing.</p>
+    <p>Flavor savory meals with measured mild herbs such as parsley, basil, rosemary, thyme, oregano, dill, bay leaf, sage or malunggay rather than salt or pungent seasonings; leave naturally sweet meals and drinks plain. <a href="/grocery#herbs-seasonings" data-route>View the herbs and seasonings guide</a>. Reflux triggers are individual. Tomatoes, acidic fruit, coffee, chocolate, mint, alcohol, spicy and rich foods may cause symptoms. If nighttime reflux occurs, allow three hours between eating and lying down. Seek medical advice for persistent symptoms or difficulty swallowing.</p>
     <p>Choose pasteurized dairy, cook eggs fully, fish to 63°C and poultry to 74°C; check fish for bones and refrigerate perishables within two hours (one hour in temperatures above 32°C). For allergies, kidney disease, diabetes, or medication restrictions, seek personalized advice. No recipe is medically certified or a weight-loss treatment.</p>
     <p><a href="${SENIOR_GUIDANCE.reflux}" target="_blank" rel="noopener noreferrer">NIDDK: reflux nutrition</a> · <a href="${SENIOR_GUIDANCE.nutrition}" target="_blank" rel="noopener noreferrer">NIA: older adult nutrition</a> · <a href="${SENIOR_GUIDANCE.foodSafety}" target="_blank" rel="noopener noreferrer">FoodSafety.gov: older adults</a></p>
   </details>`;
 }
 
+function recipeSeasoningMarkup(item,{compact=false}={}) {
+ const reviewed=isCuratedSeniorRecipe(item),p=recipeSeasoningProfile(item,reviewed);
+ const labels=p.preferred.map(esc).join(", ");
+ if(compact)return `<p class="ny-small" data-recipe-seasoning="${p.status}"><strong>Seasoning:</strong> ${labels||"Natural flavor · no extra seasoning"}.${p.preferred.includes("bay leaf")?" Remove the whole leaf before serving.":""} Use only if tolerated.</p>`;
+ const archivedOptions=!reviewed?state.recipes.filter(r=>isCuratedSeniorRecipe(r)&&r.cat===item.cat):[];
+ const candidateScore=r=>{
+  const input=(item.ingredients||[]).map(i=>String(i.name).toLowerCase());
+  const tokens=recipeNameKey(item.name).split(" ");
+  return r.ingredients.reduce((score,i)=>score+(input.some(n=>n===i.name.toLowerCase()||n.includes(i.name.toLowerCase())||i.name.toLowerCase().includes(n))?2:0),0)
+   +recipeNameKey(r.name).split(" ").filter(t=>t.length>3&&tokens.includes(t)).length*3
+   +(r.tags.some(t=>["vegetarian","fish","chicken","vegan"].includes(t)&&item.tags.includes(t))?2:0);
+ };
+ const alternative=archivedOptions.sort((a,b)=>candidateScore(b)-candidateScore(a)||a.name.localeCompare(b.name))[0];
+ const archivedAlternative=!reviewed?`<p>${p.caution.length?"For a mild savory preparation, choose plain herbs such as parsley or basil instead of pungent or salty seasonings, if tolerated. ":""}${alternative?`<strong>Reviewed alternative:</strong> <a href="${recipePath(alternative)}" data-route>${esc(alternative.name)}</a>.`:'<a href="/recipes" data-route>Browse reviewed reflux-conscious recipes</a>.'} Do not treat replacing a spice as approval of the original meal.</p>`:"";
+ return `<section class="surface detail-section" style="grid-column:1/-1" data-recipe-seasoning="${p.status}"><h2>Herbs &amp; seasonings</h2><p><strong>${reviewed?(labels?"Measured mild herbs: "+labels:"Natural flavor — no extra seasoning"):"Archived · not a reflux recommendation"}</strong></p>${!reviewed&&p.caution.length?`<p><strong>Seasonings to reconsider:</strong> ${p.caution.map(esc).join(", ")}.</p>`:""}<p>${esc(p.note)}</p>${archivedAlternative}<p><a href="/grocery#herbs-seasonings" data-route>Ingredient guide, brands and prices</a> · <a href="${SEASONING_GUIDANCE.sodium}" target="_blank" rel="noopener noreferrer">Sodium guidance</a></p></section>`;
+}
 function renderRecipeHealthNote(item) {
   const curated = isCuratedSeniorRecipe(item);
   const concerns = refluxConsiderations(item);
@@ -2226,7 +2244,7 @@ function renderRecipes() {
     ${heading("Recipes", "Browse reviewed reflux-conscious meals for older adults, with measured ingredients and cooking instructions. Individual tolerance varies; nutrition estimates are not medical advice.", actions)}
     ${nutritionGuidanceMarkup()}
     <div class="page-controls recipe-collection-controls"><div class="filter-row" role="group" aria-label="Recipe collection">${[["senior","Reviewed reflux-conscious"],["vegetarian","Vegetarian"],["fish","Fish"],["salmon","Salmon"],["chicken","Chicken"],["archive","Archived · not for planner"]].map(([value,label]) => { const count=state.recipes.filter(r=>value==="archive"?!isCuratedSeniorRecipe(r):isCuratedSeniorRecipe(r)&&(value==="senior"||r.tags.includes(value))).length;return `<button class="chip ${recipeCollection===value?"active":""}" type="button" aria-pressed="${recipeCollection===value}" data-recipe-collection="${value}">${label} (${count})</button>`; }).join("")}</div>
-      ${recipeCollection==="archive"?'<p class="diabetes-planner-note">Archived for reference only. These recipes are not reviewed for senior reflux needs and cannot be planned. Some contain common reflux triggers.</p>':""}
+      ${recipeCollection==="archive"?'<p class="diabetes-planner-note">Archived for reference only. These recipes are not reviewed for senior reflux needs and cannot be planned. Open an original recipe for its seasoning cautions and a reviewed alternative.</p>':""}
       <div class="filter-row" role="group" aria-label="Reviewed recipe course">${[["all","All courses"],["main","Mains"],["pasta","Pasta"],["noodles","Noodles"],["soup","Soups"],["side","Sides"],["salad","Salads"],["appetizer","Appetizers"],["dessert","Desserts"],["beverage","Drinks"],["sauce","Sauces"]].map(([value,label]) => `<button class="chip ${recipeKind === value ? "active" : ""}" type="button" aria-pressed="${recipeKind === value}" data-recipe-kind="${value}">${label}</button>`).join("")}</div>
       ${recipeCollection === "archive" ? "" : `<div class="filter-row occasion-filters" role="group" aria-label="Celebration"><button class="chip ${recipeOccasion === "all" ? "active" : ""}" type="button" data-recipe-occasion="all" aria-pressed="${recipeOccasion === "all"}">All occasions</button>${OCCASIONS.map(o => { const count=state.recipes.filter(r=>occasionTagsFor(r).includes(o.key)&&(recipeCollection==="senior"||r.tags.includes(recipeCollection))).length;return `<button class="chip ${recipeOccasion===o.key?"active":""}" type="button" data-recipe-occasion="${o.key}" aria-pressed="${recipeOccasion===o.key}">${esc(o.label)} (${count})</button>`; }).join("")}</div>${recipeOccasion==="media-noche"?'<p class="muted">Plan your festive dinner earlier if late eating worsens reflux. Enjoy individual portions according to comfort.</p>':""}`}
       <p class="muted" aria-live="polite">${list.length} matching recipes</p></div>
@@ -2268,6 +2286,7 @@ function renderRecipeDetail(item) {
     <div class="detail-grid">
       ${sourceNote}
       ${renderRecipeHealthNote(item)}
+      ${recipeSeasoningMarkup(item)}
       ${saladAssessment(item)?`<section class="surface detail-section salad-detail-rank" style="grid-column:1/-1"><h2>Salad ranking · #${saladAssessment(item).rank}</h2><p><strong>Why it ranks here:</strong> ${esc(saladAssessment(item).benefits)}</p><p><strong>Consider:</strong> ${esc(saladAssessment(item).cautions)}</p><a href="/salad-ranking" data-route>Compare all salads</a></section>`:""}
       ${recipePreferenceAlternatives(item)}
       <section class="surface detail-section"><h2>Ingredients</h2>${estimate!==null?`<div class="ny-dish-price"><strong>${nyMoney(estimate)}</strong><span>est. ingredient cost per recipe serving</span></div><p class="ny-small">Metro Manila, ${PRICE_DATE}. Reference and modeled rates, not checkout quotes. <a href="/new-years-eve#ny-budget" data-route>Pricing method &amp; sources</a>.</p>`:""}${item.ingredients.map((ingredient) => `<div class="ingredient-row"><span>${esc(ingredient.name)}</span><span class="recipe-ingredient-amount"><strong>${ingredient.qty} ${esc(ingredient.unit)}</strong>${estimate!==null?`<small>${nyMoney(priceIngredient(ingredient))} est.</small>`:""}</span></div>`).join("") || '<div class="empty-state">No ingredients listed.</div>'}</section>
@@ -2362,6 +2381,7 @@ function renderNewYearDish(slot){
      <details class="ny-recipe-detail" data-ny-recipe-detail="${esc(slot.id)}"><summary>Ingredients &amp; recipe method</summary>
        <h4>Ingredients for ${slot.servings} recipe serving${slot.servings===1?"":"s"}</h4><ul class="ny-ingredients">${ingredientRows}</ul>
        <h4>Method</h4><ol class="ny-method">${r.steps.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>
+       ${recipeSeasoningMarkup(r,{compact:true})}
        <p class="ny-small">${esc(r.sourceNote||"")} Batch sizes are cooking quantities, not required portions; cooking time may vary.</p>
        <a href="${recipePath(r)}" data-route>Open full recipe ↗</a>
      </details>

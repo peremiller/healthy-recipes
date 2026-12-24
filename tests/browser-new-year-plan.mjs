@@ -96,7 +96,7 @@ try {
     const salad = page.locator('.recipe-entry').filter({hasText:'Warm Kalabasa Tofu and Quinoa Salad'});
     await salad.locator('.recipe-card').click();
     assert.equal(await page.locator('.recipe-detail-visual[data-visual-kind="illustration"]').count(),1);
-    assert.match(await page.locator('.ny-dish-price').innerText(),/₱55.68/);
+    assert.match(await page.locator('.ny-dish-price').innerText(),/₱64.64/);
     assert.equal(await page.locator('.recipe-ingredient-amount small').count(),5);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'salad detail overflow');
     await page.goto(origin+'/recipes');await page.locator('[data-recipe-collection="archive"]').click();

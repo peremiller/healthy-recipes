@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { stat } from 'node:fs/promises';
 import { REVIEWED_INGREDIENTS, ingredientGuidance, ingredientVisual, brandExample } from '../lib/grocery-guidance.mjs';
 import { locationFromPosition, locationIsUsable, EMPTY_LOCATION, validPosition, STORE_AREAS } from '../lib/store-location.mjs';
-assert.equal(REVIEWED_INGREDIENTS.size,73);
+assert.equal(REVIEWED_INGREDIENTS.size,77);
 for(const name of REVIEWED_INGREDIENTS){
  assert.equal(ingredientGuidance(name).status,'reviewed',name);
  const visual=ingredientVisual(name);assert.ok(visual,name);
@@ -21,4 +21,4 @@ assert.ok(!locationFromPosition({...p,timestamp:now+10000},now));
 assert.ok(!locationIsUsable(EMPTY_LOCATION,now));assert.ok(locationIsUsable(locationFromPosition(p,now),now));
 assert.ok(!locationIsUsable(locationFromPosition(p,now),now+121000));
 assert.ok(locationIsUsable({...STORE_AREAS[0],source:'area'},now));
-console.log('PASS 73 reviewed ingredient illustrations, source-linked examples, separate trigger classification, stale/invalid/coarse GPS rejection');
+console.log('PASS 77 reviewed ingredient illustrations, source-linked examples, separate trigger classification, stale/invalid/coarse GPS rejection');
