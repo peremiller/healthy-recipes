@@ -25,6 +25,6 @@ export function searchOfficialRestaurants(input, { now = new Date(), directory =
     radiusMeters: location.radius, source: "Official restaurant directories",
     dataMode: "saved-directory", hoursVerification: "published-schedule",
     directoryCheckedAt: "2026-12-24",
-    coverageNote: "Selected branches from merchant and public listings, including Manam, SaladStop!, The Wholesome Table, Kenny Rogers, Mary Grace, Max’s, Denny’s and McDonald’s. Not exhaustive.", cacheable: true
+    coverageNote: "Selected branches from merchant and public listings, including Heybo, MESA, SaladStop!, Manam, The Wholesome Table, Kenny Rogers, Mary Grace, Max’s, Denny’s and McDonald’s. Not exhaustive.", cacheable: true
   };
 }
