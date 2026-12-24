@@ -13,6 +13,7 @@ import { diabeticAlternativeFor, isDiabeticFriendlyRecipe } from "./lib/diabetic
 import { PREFERENCE_RULES, preferenceAlternativeFor, hasMilkIngredient, hasArrozCaldo } from "./lib/preference-alternatives.mjs";
 import { createNearbyDining } from "./lib/nearby-dining.mjs";
 import { resolveRecipeVisual, recipeVisualSignature } from "./lib/recipe-photos.mjs";
+import { createAutomaticDishImages, DISH_IMAGE_STATUS } from "./lib/automatic-dish-images.mjs";
 import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, SENIOR_SALAD_RECIPES, SALMON_RECIPES, ALL_SENIOR_RECIPES, SENIOR_GUIDANCE, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations, migrateRecipeSeasoning } from "./lib/senior-recipes.mjs";
 import { rankSalads, saladAssessment } from "./lib/salad-ranking.mjs";
 import { MEAL_RANKING_SOURCES, MEAL_RANK_GROUPS, MEAL_RANK_FILTERS, mealRankAssessment, rankAllMeals, filterMealRanks } from "./lib/meal-ranking.mjs";
@@ -454,6 +455,8 @@ function dedupeRecipes(recipes) {
 
 function recipeVisualMarkup(item, className = "", { mini = false } = {}) {
   const visual = resolveRecipeVisual(item);
+  const generated=automaticDishImages.state(item);
+  if (!visual.src && generated?.status === "ready") return `<span class="recipe-visual ${className} ${mini?"mini":""}" role="img" aria-label="${esc((generated.source==="manual"?"User-provided finished-dish image: ":"AI-generated finished-dish preview: ")+item.name)}" data-recipe-visual="${esc(item.name)}" data-visual-kind="${generated.source==="manual"?"attached-preview":"generated-preview"}"><img src="${esc(generated.image)}" alt="" loading="lazy"/><small class="visual-caption">${generated.source==="manual"?"Attached dish image":"AI dish preview"}</small></span>`;
   const label = `${visual.label}: ${item?.name || "Recipe"}`;
   const attributes = `class="recipe-visual ${className} ${mini ? "mini" : ""}" role="img" aria-label="${esc(label)}" title="${esc(label)}" data-recipe-visual="${esc(item?.name || "")}" data-visual-kind="${visual.kind}"`;
   if (!visual.src && item?.intakeDraft) {
@@ -1065,8 +1068,22 @@ cloudSync = createCloudSync({
   onStatus: (nextStatus) => {
     cloudStatus = nextStatus;
     updateCloudStatusUI();
+    // The next planner refresh resumes queued images after authentication.
   }
 });
+
+let pendingDishRender=false;
+const automaticDishImages=createAutomaticDishImages({
+ getRecipes:()=>state.recipes,
+ getToken:()=>cloudSync.imageAuthorization(),
+ notify:()=>{if(pendingDishRender)return;pendingDishRender=true;queueMicrotask(()=>{pendingDishRender=false;if(!$("#modalRoot .modal"))render();});}
+});
+function automaticDishImageMarkup(item){
+ const job=automaticDishImages.state(item);
+ if(!job)return "";
+ const message=job.status==="ready"&&job.source==="manual"?"Attached finished-dish image · saved on this device.":DISH_IMAGE_STATUS[job.status];
+ return `<div class="dish-image-tools"><p class="dish-image-status" data-dish-image-status="${esc(job.status)}" role="status">${esc(message)}</p>${job.status!=="ready"?`<button type="button" class="button secondary" data-dish-prompt="${esc(item.id)}">Copy image prompt</button><label class="form-field dish-image-upload">Attach matching finished-dish image<input type="file" accept="image/jpeg,image/png,image/webp" data-dish-upload="${esc(item.id)}" /><small>Use an image you created or have permission to use. Confirm visually that it shows the listed cooked dish; it stays on this device.</small></label>`:""}</div>`;
+}
 
 const save = () => {
   persistLocalState();
@@ -1604,6 +1621,29 @@ function render() {
   else body = renderNotFound();
   $("#app").innerHTML = shell(route, body);
   wire(route);
+  $$("[data-dish-prompt]").forEach(button=>button.addEventListener("click",async()=>{
+   const prompt=automaticDishImages.prompt(recipeById(button.dataset.dishPrompt));if(!prompt)return;
+   try{await navigator.clipboard.writeText(prompt);toast("Image prompt copied. Paste it into ChatGPT image generation.");}
+   catch{openModal(`<h2>Finished-dish image prompt</h2><p>Copy this prompt into ChatGPT image generation.</p><textarea readonly class="dish-prompt-text">${esc(prompt)}</textarea>`);}
+  }));
+  $$("[data-dish-upload]").forEach(input=>input.addEventListener("change",async()=>{
+   const item=recipeById(input.dataset.dishUpload),file=input.files?.[0];if(!file)return;
+   if(!item||!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>8_000_000){toast("Choose a JPEG, PNG or WebP under 8 MB");return;}
+   if(!window.confirm("Does this image show the finished dish using the listed ingredients and cooking method?")){input.value="";return;}
+   // Snapshot the exact recipe before asynchronous image decoding.
+   const snapshot=JSON.parse(JSON.stringify(item));
+   let bitmap;
+   try{
+    bitmap=await createImageBitmap(file);
+    if(bitmap.width<200||bitmap.height<200)throw Error();
+    const scale=Math.min(1,900/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement("canvas");
+    canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+    canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+    if(!await automaticDishImages.attach(snapshot,canvas.toDataURL("image/webp",0.84)))throw Error();
+    toast("Matching finished-dish image attached");
+   }catch{toast("Could not attach this image. Use a valid image of at least 200 × 200 pixels.");}
+   finally{bitmap?.close();}
+  }));
 }
 
 function heading(title, subtitle, actions = "") {
@@ -2373,7 +2413,7 @@ function draftIntakeMarkup(item,{preview=false}={}){
   const all=state.recipes.filter(r=>r.intakeDraft&&!isCuratedSeniorRecipe(r)).map(r=>({r,a:preliminaryRecipeAssessment(r)})).sort((x,y)=>y.a.points-x.a.points||x.r.name.localeCompare(y.r.name));
   const rank=all.findIndex(x=>x.r.id===item.id)+1;
   const estimate=cost.complete?nyMoney(cost.total)+" estimated ingredients / listed recipe":cost.items.length?nyMoney(cost.knownTotal)+" known ingredient subtotal; missing "+cost.unpriced.map(x=>x.name).join(", "):"Enter measured ingredients for a price estimate.";
-  return `<div class="intake-summary" data-recipe-intake><h3>Automatic recipe assessment</h3><p><strong>${!preview&&rank?`Draft planning rank #${rank} of ${all.length} · `:""}${esc(a.priority)}</strong> · Not reviewed for individual reflux needs.</p><p>${esc(a.benefits)}</p><p><strong>Check:</strong> ${esc(a.cautionText)}</p><p><strong>Price:</strong> ${esc(estimate)}. Metro Manila reference rates (${PRICE_DATE}); not checkout quotes.</p><p><strong>Suggested celebrations:</strong> ${tags.length?tags.map(t=>esc(occasionLabel(t))).join(" · "):"None until suitable recipe details are available."}</p><p class="muted">Suggestions are not active celebration tags. Custom drafts stay out of the reviewed planner and public menu. Ingredient illustrations are not finished-dish photos.</p></div>`;
+  return `<div class="intake-summary" data-recipe-intake><h3>Automatic recipe assessment</h3><p><strong>${!preview&&rank?`Draft planning rank #${rank} of ${all.length} · `:""}${esc(a.priority)}</strong> · Not reviewed for individual reflux needs.</p><p>${esc(a.benefits)}</p><p><strong>Check:</strong> ${esc(a.cautionText)}</p><p><strong>Price:</strong> ${esc(estimate)}. Metro Manila reference rates (${PRICE_DATE}); not checkout quotes.</p><p><strong>Suggested celebrations:</strong> ${tags.length?tags.map(t=>esc(occasionLabel(t))).join(" · "):"None until suitable recipe details are available."}</p><p class="muted">Suggestions are not active celebration tags. Custom drafts stay out of the reviewed planner and public menu. While a finished-dish preview is queued or unavailable, ingredient illustrations are labeled as such.</p></div>`;
 }
 function mealRankingDetailMarkup(item){
   const a=mealRankAssessment(item);
@@ -2456,7 +2496,7 @@ function renderRecipeDetail(item) {
       ${saladAssessment(item)?`<section class="surface detail-section salad-detail-rank" style="grid-column:1/-1"><h2>Salad ranking · #${saladAssessment(item).rank}</h2><p><strong>Why it ranks here:</strong> ${esc(saladAssessment(item).benefits)}</p><p><strong>Consider:</strong> ${esc(saladAssessment(item).cautions)}</p><a href="/salad-ranking" data-route>Compare all salads</a></section>`:""}
       ${recipePreferenceAlternatives(item)}
       <section class="surface detail-section"><h2>Ingredients</h2>${estimate!==null?`<div class="ny-dish-price"><strong>${nyMoney(estimate)}</strong><span>est. ingredient cost ${item.intakeDraft?"for listed quantities":"per recipe serving"}</span></div><p class="ny-small">Metro Manila, ${PRICE_DATE}. Reference and modeled rates, not checkout quotes. <a href="/new-years-eve#ny-budget" data-route>Pricing method &amp; sources</a>.</p>`:""}${item.ingredients.map((ingredient) => `<div class="ingredient-row"><span>${esc(ingredient.name)}</span><span class="recipe-ingredient-amount"><strong>${ingredient.qty} ${esc(ingredient.unit)}</strong>${estimate!==null?`<small>${nyMoney(priceIngredient(ingredient))} est.</small>`:""}</span></div>`).join("") || '<div class="empty-state">No ingredients listed.</div>'}</section>
-      <aside class="surface detail-section"><h2>Meal overview</h2>${recipeVisualMarkup(item, "recipe-detail-visual")}${nearbyDining.renderMeal(item, { limit: 6 })}<div class="grocery-bridge" style="grid-template-columns:1fr"><a href="/grocery" data-route>${icon("ph-basket")}<div><strong>Check your grocery list</strong><span>See what you already have and what to buy</span></div>${icon("ph-caret-right")}</a></div></aside>
+      <aside class="surface detail-section"><h2>Meal overview</h2>${recipeVisualMarkup(item, "recipe-detail-visual")}${automaticDishImageMarkup(item)}${nearbyDining.renderMeal(item, { limit: 6 })}<div class="grocery-bridge" style="grid-template-columns:1fr"><a href="/grocery" data-route>${icon("ph-basket")}<div><strong>Check your grocery list</strong><span>See what you already have and what to buy</span></div>${icon("ph-caret-right")}</a></div></aside>
       <section class="surface detail-section" style="grid-column:1/-1"><h2>Method</h2>${item.steps.map((step, index) => `<div class="step-row"><span class="step-number">${index + 1}</span><span>${esc(step)}</span></div>`).join("") || '<div class="empty-state">No steps listed.</div>'}</section>
     </div>`;
 }
@@ -2836,15 +2876,15 @@ function recipeModal(existing = null) {
   const customPhoto = item.visualMode === "custom" ? item.image || "" : "";
   const customPhotoConfirmed = resolveRecipeVisual(item).kind === "user-photo";
   openModal(`
-    <h2>${existing ? "Edit" : "Add"} recipe</h2><p class="modal-subtitle">Enter the measured ingredients and preparation for automatic pricing, a preliminary ranking and suggested celebration tags.</p>
+    <h2>${existing ? "Edit" : "Add"} recipe</h2><p class="modal-subtitle">Enter the measured ingredients and preparation for automatic pricing, a preliminary ranking, suggested celebration tags and a finished-dish illustration.</p>
     <label class="form-field">Recipe name<input id="recipeName" value="${esc(item.name || "")}" placeholder="Miso salmon bowl" /></label>
-    <div class="form-grid"><label class="form-field">Meal type<select id="recipeCategory">${MEALS.map((meal) => `<option value="${meal}" ${item.cat === meal ? "selected" : ""}>${MEAL_LABEL[meal]}</option>`).join("")}</select></label><label class="form-field">Your photo URL (optional)<input id="recipeImage" type="url" value="${esc(customPhoto)}" placeholder="Leave blank for automatic ingredient illustrations" /></label></div>
+    <div class="form-grid"><label class="form-field">Meal type<select id="recipeCategory">${MEALS.map((meal) => `<option value="${meal}" ${item.cat === meal ? "selected" : ""}>${MEAL_LABEL[meal]}</option>`).join("")}</select></label><label class="form-field">Your photo URL (optional)<input id="recipeImage" type="url" value="${esc(customPhoto)}" placeholder="Leave blank for a finished-dish illustration" /></label></div>
     <label class="photo-confirmation"><input id="recipePhotoConfirmed" type="checkbox" ${customPhotoConfirmed ? "checked" : ""} /> I confirm that this photo shows this recipe’s ingredients and preparation.</label><p class="recipe-visual-note">A confirmed photo must show this exact dish. Without one, the app uses available matching ingredient illustrations, clearly labeled as ingredients, not the finished meal.</p>
     <div class="form-grid"><label class="form-field">Calories<input id="recipeCalories" type="number" min="0" value="${item.cal || ""}" placeholder="450" /></label><label class="form-field">Prep time in minutes<input id="recipeTime" type="number" min="0" value="${item.time || ""}" placeholder="25" /></label></div>
     <label class="form-field">Tags<input id="recipeTags" value="${esc((item.tags || []).join(", "))}" placeholder="high-protein, quick" /></label>
     <label class="form-field">Ingredients — one per line<textarea id="recipeIngredients" placeholder="0.5 cup rolled oats\n2 eggs">${esc((item.ingredients || []).map(ingToLine).join("\n"))}</textarea></label>
     <label class="form-field">Steps — one per line<textarea id="recipeSteps">${esc((item.steps || []).join("\n"))}</textarea></label>
-    <div id="recipeIntakePreview" aria-live="polite"></div><div class="modal-actions">${existing ? '<button class="button danger" type="button" data-delete-recipe>Delete</button>' : ""}<button class="button secondary" type="button" data-close-modal-secondary>Cancel</button><button class="button" type="button" data-save-recipe>Save recipe</button></div>`);
+    <label class="form-field dish-image-optin"><span><input id="recipeAutoDishImage" type="checkbox" ${!existing||item.autoDishImage===true?"checked":""}/> Automatically generate a finished-dish illustration</span><small>When enabled for your account, only the recipe name, measured ingredients and cooking steps are sent to the image service. A matching reviewed or confirmed photo is kept. Generated previews are not verified nutrition or portion images.</small></label><div id="recipeIntakePreview" aria-live="polite"></div><div class="modal-actions">${existing ? '<button class="button danger" type="button" data-delete-recipe>Delete</button>' : ""}<button class="button secondary" type="button" data-close-modal-secondary>Cancel</button><button class="button" type="button" data-save-recipe>Save recipe</button></div>`);
   const readDraft=()=>({name:$("#recipeName").value.trim(),cat:$("#recipeCategory").value,tags:$("#recipeTags").value.split(",").map(t=>t.trim()).filter(Boolean),ingredients:$("#recipeIngredients").value.split("\n").map(parseIngLine).filter(Boolean),steps:$("#recipeSteps").value.split("\n").map(s=>s.trim()).filter(Boolean)});
   const previewIntake=()=>{$("#recipeIntakePreview").innerHTML=draftIntakeMarkup(readDraft(),{preview:true});};
   for(const selector of ["#recipeName","#recipeCategory","#recipeTags","#recipeIngredients","#recipeSteps"]) $(selector).addEventListener("input",previewIntake);
@@ -2885,6 +2925,7 @@ function recipeModal(existing = null) {
       steps: $("#recipeSteps").value.split("\n").map((step) => step.trim()).filter(Boolean)
     };
     data.intakeDraft = !isCuratedSeniorRecipe(data);
+    data.autoDishImage = data.intakeDraft && $("#recipeAutoDishImage").checked;
     if(!preliminaryRecipeAssessment(data).valid){toast("Enter positive measured ingredients and at least one preparation step");return;}
     data.photoConfirmed = Boolean(customImage && $("#recipePhotoConfirmed").checked);
     data.photoReview = data.photoConfirmed ? { confirmed: true, url: customImage, name: data.name, ingredientSignature: recipeVisualSignature(data) } : null;
@@ -2901,6 +2942,7 @@ function recipeModal(existing = null) {
     save();
     closeModal();
     navigate(recipePath(savedItem));
+    void automaticDishImages.refresh();
     toast(data.intakeDraft?"Draft saved with automatic assessment":"Recipe saved");
   };
   const deleteButton = $("[data-delete-recipe]");
@@ -3575,11 +3617,12 @@ async function refreshPlannerRuntime({announce=false,checkWorker=false}={}){
   if(!cloudRuntimeStarted){cloudRuntimeStarted=true;await cloudSync.initialize();}
   else cloudSync.pullNow({announce});
   nearbyDining.refreshIfNeeded();
+  void automaticDishImages.refresh();
 }
 if(typeof navigator!=="undefined"&&navigator.serviceWorker?.addEventListener){
   navigator.serviceWorker.addEventListener("controllerchange",()=>{void checkRankedRelease();});
 }
-window.addEventListener("online", () => { void refreshPlannerRuntime({announce:true,checkWorker:true}); });
+window.addEventListener("online", () => { void automaticDishImages.resume(); void refreshPlannerRuntime({announce:true,checkWorker:true}); });
 window.addEventListener("offline", () => nearbyDining.handleOffline());
 if (typeof document.addEventListener === "function") {
   document.addEventListener("visibilitychange", () => {
@@ -3588,6 +3631,7 @@ if (typeof document.addEventListener === "function") {
 }
 
 render();
+void automaticDishImages.refresh();
 void refreshPlannerRuntime({checkWorker:true});
 nearbyDining.initialize();
 if (typeof window.setInterval === "function") {

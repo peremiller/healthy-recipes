@@ -53,6 +53,9 @@
   "functions": {
     "api/restaurants.js": {
       "maxDuration": 30
+    },
+    "api/recipe-image.js": {
+      "maxDuration": 120
     }
   },
   "buildCommand": "npm run build",

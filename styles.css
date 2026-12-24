@@ -3374,3 +3374,7 @@ html :is(.tabs,.toolbar,.filter-bar,.filters,.actions,.button-row,.dialog-action
 .recipe-visual .intake-image-cell{display:block;min-height:0;background-repeat:no-repeat}
 .recipe-visual .intake-image-cell:last-child:nth-child(3){grid-column:1/-1}
 .recipe-visual[data-visual-kind="ingredient-board"] .visual-caption{z-index:1}
+
+.dish-image-status{font-size:13px;line-height:1.5;margin:8px 0 16px;color:var(--ink-soft);overflow-wrap:anywhere}.dish-image-optin small{font-weight:400;line-height:1.5;color:var(--muted)}.dish-image-optin input[type=checkbox]{width:auto;min-height:0;margin-right:6px}
+
+.dish-image-tools{display:grid;gap:8px;margin:10px 0 18px}.dish-image-tools .dish-image-status{margin:0}.dish-image-upload{margin:5px 0 0;min-width:0}.dish-image-upload input{max-width:100%;font-size:13px}.dish-image-upload small{font-weight:400;font-size:11px;color:var(--muted);line-height:1.5}.dish-prompt-text{width:100%;min-height:200px}

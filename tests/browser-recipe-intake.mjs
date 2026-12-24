@@ -12,6 +12,7 @@ try{
  for(const width of [390,1280]){
   const context=await browser.newContext({viewport:{width,height:880}}),page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  let providerPosts=0;await page.route('**/api/recipe-image',async route=>{if(route.request().method()==='POST')providerPosts++;await route.fulfill({json:{enabled:false}});});
   await page.goto('http://127.0.0.1:'+server.address().port+'/recipes');
   await page.locator('[data-new-recipe]').click();
   await page.locator('#recipeName').fill('Test private tofu and sayote bowl');
@@ -28,12 +29,22 @@ try{
   assert.match(await detail.innerText(),/Draft planning rank #1 of 1/);
   assert.equal(await page.locator('.recipe-detail-visual[data-visual-kind="ingredient-board"]').count(),1);
   assert.equal(await page.locator('.intake-image-cell').count(),3);
+  await page.locator('[data-dish-image-status="disabled"]').waitFor();
+  assert.equal(await page.locator('[data-dish-prompt]').count(),1);
+  // A temporary test-only bitmap exercises decode/storage/reload; not a catalog asset.
+  const fixture=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=300;canvas.height=300;const ctx=canvas.getContext('2d');ctx.fillStyle='#ede3ba';ctx.fillRect(0,0,300,300);return canvas.toDataURL('image/png').split(',')[1];});
+  page.once('dialog',d=>d.accept());
+  await page.locator('[data-dish-upload]').setInputFiles({name:'test-only.png',mimeType:'image/png',buffer:Buffer.from(fixture,'base64')});
+  await page.locator('.recipe-detail-visual[data-visual-kind="attached-preview"]').waitFor();
+  assert.equal(providerPosts,0);
+
   assert.equal(await page.locator('.detail-title [data-occasion-tag]').count(),0);
   const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('nourishplan.v2')));
   const draft=before.recipes.find(r=>r.name==='Test private tofu and sayote bowl');
   assert.equal(draft.intakeDraft,true);
   assert.ok(!Object.values(before.plan).some(d=>Object.values(d).includes(draft.id)));
   await page.reload();await page.locator('[data-recipe-intake]').waitFor();
+  await page.locator('.recipe-detail-visual[data-visual-kind="attached-preview"]').waitFor();
   await page.locator('[data-edit-recipe]').click();
   await page.locator('#recipeIngredients').fill('150 g skinless chicken breast\n1 cup sayote\n1 cup cooked brown rice\n1 cup unknown stock');
   assert.match(await page.locator('#recipeIntakePreview').innerText(),/Review needed/);
@@ -42,6 +53,8 @@ try{
   await page.locator('[data-save-recipe]').click();
   await page.locator('[data-recipe-intake]').waitFor();
   assert.match(await page.locator('[data-recipe-intake]').innerText(),/missing unknown stock/);
+  assert.equal(await page.locator('.recipe-detail-visual[data-visual-kind="attached-preview"]').count(),0);
+  assert.equal(providerPosts,0);
   assert.equal(await page.locator('.detail-title [data-occasion-tag]').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   assert.deepEqual(errors,[]);

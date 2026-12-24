@@ -43,6 +43,8 @@ jobs:
           node tests/citrus-free.mjs
           node tests/planner-exclusions.mjs
           npm run test:recipe-photos
+          npm run test:automatic-dish-images
+          npm run test:recipe-intake
           npm run test:diabetic-alternatives
           npm run test:nearby-dining
           npm run test:offline
@@ -56,3 +58,4 @@ jobs:
         run: |
           node tests/browser-quality.mjs
           node tests/browser-new-year-plan.mjs
+          node tests/browser-recipe-intake.mjs
