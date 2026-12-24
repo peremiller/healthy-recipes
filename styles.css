@@ -3244,3 +3244,29 @@ html :is(.tabs,.toolbar,.filter-bar,.filters,.actions,.button-row,.dialog-action
 @media print{.ny-budget-grid,.ny-grocery-budget{grid-template-columns:repeat(2,minmax(0,1fr))}.ny-budget-metric,.ny-dish-price,.ny-restaurant-price{background:white!important}.ny-budget-metric{break-inside:avoid}}
 /* Source-linked per-serving ingredient estimates. */
 .recipe-card-price{font-weight:700;color:var(--forest-600)}.recipe-ingredient-amount{display:grid;gap:3px;justify-items:end;text-align:right;flex:none}.recipe-ingredient-amount small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}.detail-section .ny-dish-price{margin:8px 0}.detail-section .ny-small{margin-bottom:9px}
+
+/* Ingredient-based editorial salad ranking */
+.salad-ranking-page{display:grid;gap:18px}
+.salad-ranking-intro{padding:clamp(16px,3vw,26px);line-height:1.55}
+.salad-ranking-intro h2{margin:0 0 10px;font:700 23px Fraunces,Georgia,serif}
+.salad-ranking-intro p{margin:8px 0;font-size:14px}
+.salad-source-links a,.salad-detail-rank a,.salad-unranked a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.salad-rank-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.salad-rank-card{overflow:hidden;min-width:0;display:flex;flex-direction:column}
+.salad-rank-photo{position:relative;display:block}
+.salad-ranking-visual{width:100%;height:clamp(160px,20vw,235px);border-radius:0!important}
+.salad-rank-badge{position:absolute;top:12px;left:12px;background:#153b2b;color:#fff;padding:8px 14px;border-radius:100px;font-size:20px;font-weight:700;border:1px solid #dbe8d8;box-shadow:0 2px 8px #0003}
+.salad-rank-content{padding:18px;display:flex;flex-direction:column;flex:1;gap:10px}
+.salad-rank-meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;color:var(--muted);font-size:13px;font-weight:600}
+.salad-rank-content h2{font:700 23px/1.2 Fraunces,Georgia,serif;margin:0}
+.salad-rank-content h2 a{color:var(--ink);text-decoration:none}
+.salad-rank-content h2 a:hover{text-decoration:underline}
+.salad-rank-content p,.salad-detail-rank p{margin:0;font-size:14px;line-height:1.55}
+.salad-rank-content .tags{margin-top:auto}
+.salad-rank-link{align-self:start;white-space:normal}
+.salad-unranked{margin:10px 0 0;padding-left:20px}
+.salad-unranked li{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.salad-unranked small{display:block;color:var(--muted);margin-top:4px}
+.salad-card-rank{font-weight:700;font-size:12px;color:var(--forest-600);display:block;margin-bottom:6px}
+.salad-detail-rank p{margin:8px 0}
+@media(max-width:760px){.salad-rank-grid{grid-template-columns:1fr}.salad-ranking-visual{height:210px}.salad-rank-content{padding:15px}}

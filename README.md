@@ -76,3 +76,7 @@ Regression: `node tests/new-year-prices.mjs`, `node tests/new-year-plan.mjs`, `n
 
 ### Reflux-conscious festive salads
 Nine original salads (six vegetarian and three fish) use cooked/soft vegetables, gentle methods and no declared milk, chicken, citrus, vinegar, tomato, chili, raw onion or garlic. Ten reviewed salads are available including the existing yogurt fruit salad. All nine new salads have signature-reviewed AI illustrations, measured recipe ingredients, per-serving and per-ingredient PHP estimates, festive tags and selectable New Year menu options; the lentil side is an accompaniment, not a stand-alone meal. Individual tolerance remains important. The version-23 migration preserves existing meals and stock. Test with `node tests/senior-salads.mjs`.
+
+### Senior reflux salad rankings
+
+The dedicated `/salad-ranking` page orders the ten original reviewed salads by editorial meal-planning priorities: mild preparation, nutritious protein and produce, balanced main dishes, and individual tolerance considerations. Every rank explains benefits and limitations; this is not a clinical GERD score. The page retains illustrations, costs, occasions and recipe links, with archived/modified/unassessed salads separately labeled and unranked. The Salad filter sorts by the same global rank, and recipe detail and New Year's Eve link back to the comparison. No meal plan, grocery, or inventory defaults change. Regression: `node tests/salad-ranking.mjs` and `node tests/browser-salad-ranking.mjs` after build.
