@@ -3335,3 +3335,26 @@ html :is(.tabs,.toolbar,.filter-bar,.filters,.actions,.button-row,.dialog-action
 @media(max-width:390px){.meal-rank-filter-grid{grid-template-columns:1fr}.meal-rank-summary{gap:5px}.meal-rank-summary>div{padding:9px 7px}.meal-rank-summary span{font-size:12px}.meal-rank-controls{padding:13px}}
 
 .meal-detail-rank p{margin:0 0 10px;font-size:14px;line-height:1.55}
+
+/* Rank-aware planner controls and reviewable refresh. */
+.ranked-planner{padding:16px;margin:0 0 16px;display:grid;gap:12px}
+.ranked-planner-heading{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap}
+.ranked-planner-heading h2{margin:0;font:700 22px/1.2 Fraunces,Georgia,serif;color:var(--ink)}
+.ranked-planner-heading p{font-size:13px;margin:5px 0 0;color:var(--muted)}
+.ranked-planner-heading>a{font-size:13px;font-weight:600;white-space:nowrap}
+.ranked-plan-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ranked-plan-stats>div{border:1px solid var(--line);border-radius:9px;padding:8px 10px;display:flex;flex-direction:column;min-width:0;gap:3px}
+.ranked-plan-stats strong{font-size:21px;line-height:1.2;color:var(--ink)}
+.ranked-plan-stats span,.ranked-plan-note{color:var(--muted);font-size:12px;line-height:1.45}
+.ranked-plan-note{margin:0}
+.ranked-plan-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.meal-plan-rank{font-size:11px!important;font-weight:700;color:var(--forest-700);line-height:1.3;display:block;margin:3px 0;overflow-wrap:anywhere}
+.ranked-include-saved{display:flex;gap:8px;align-items:start;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:14px}
+.ranked-include-saved input{flex:none;margin-top:3px}
+.ranked-change-list{max-height:45vh;overflow:auto;border-block:1px solid var(--line)}
+.ranked-change{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.ranked-change>div{display:flex;flex-direction:column;min-width:0;gap:3px}
+.ranked-change span:not(.recipe-visual){font-size:12px;color:var(--muted)}
+.ranked-change small{font-size:11px;color:var(--muted)}
+.ranked-change strong{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:650px){.ranked-plan-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ranked-plan-actions .button{flex:1;white-space:normal}.ranked-planner{padding:13px}}

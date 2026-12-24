@@ -6,7 +6,8 @@ import { recipeSeasoningProfile, SEASONING_GUIDANCE } from "./lib/recipe-seasoni
 import { HERB_SEASONINGS, HERB_GROUPS, HERB_PRICE_DATE, SODIUM_SOURCE, herbSeasoning, isOptionalHerb } from "./lib/herb-seasonings.mjs";
 import { ingredientGuidance, ingredientVisual, brandExample, GROCERY_HEALTH_SOURCE } from "./lib/grocery-guidance.mjs";
 import { EMPTY_LOCATION, STORE_AREAS, locationIsUsable, validPosition, locationFromPosition, LOCATION_TARGET_ACCURACY_METERS, LOCATION_MAX_AGE_MS } from "./lib/store-location.mjs";
-import { fillRollingMealPlan, MEAL_TYPES } from "./lib/meal-plan.mjs";
+import { fillRollingMealPlan, rollingMealDates, MEAL_TYPES } from "./lib/meal-plan.mjs";
+import { fillRankedMealPlan, rankedPlanStats, planSlotSource } from "./lib/ranked-meal-plan.mjs";
 import { diabeticAlternativeFor, isDiabeticFriendlyRecipe } from "./lib/diabetic-alternatives.mjs";
 import { PREFERENCE_RULES, preferenceAlternativeFor, hasMilkIngredient, hasArrozCaldo } from "./lib/preference-alternatives.mjs";
 import { createNearbyDining } from "./lib/nearby-dining.mjs";
@@ -735,13 +736,16 @@ function seed() {
   ];
   const { recipes } = dedupeRecipes(rawRecipes);
 
-  const completedPlan = fillRollingMealPlan({ recipes, weeks: 4, meals: MEALS, eligible: isSeniorMealCandidate }).plan;
+  const completedPlan = fillRankedMealPlan({ recipes });
 
   return {
     seeded: true,
     contentVersion: CONTENT_VERSION,
     recipes,
-    plan: completedPlan,
+    plan: completedPlan.plan,
+    rankedPlanVersion: 1,
+    rankedPlanAuto: completedPlan.auto,
+    rankedPlanManual: {},
     archivedPlanSelections: [],
     inventory: mergeRecipeIngredientsIntoInventory(recipes, [
       { id: uid(), name: "rolled oats", qty: 3, unit: "cup" },
@@ -782,10 +786,25 @@ function normalizeSeniorPlan(data, ensureCoverage = false) {
     });
   });
   data.archivedPlanSelections = archived;
-  const completed = fillRollingMealPlan({ plan:data.plan, recipes:data.recipes, weeks:4, meals:MEALS,
-    eligible:isSeniorMealCandidate, ensureCoverage });
-  data.plan = completed.plan;
-  return changed || Boolean(completed.filled || completed.repeatsResolved);
+  const dates=rollingMealDates();
+  data.rankedPlanAuto = data.rankedPlanAuto && typeof data.rankedPlanAuto==="object" ? data.rankedPlanAuto : {};
+  data.rankedPlanManual = data.rankedPlanManual && typeof data.rankedPlanManual==="object" ? data.rankedPlanManual : {};
+  // Only a complete exact match to a prior deterministic default is recognized
+  // as legacy automatic data. All other older saved choices stay protected.
+  if(!data.rankedPlanVersion){
+    const baseline=fillRollingMealPlan({recipes:data.recipes,weeks:4,meals:MEALS,eligible:isSeniorMealCandidate}).plan;
+    const same=dates.every(date=>MEALS.every(meal=>baseline[date]?.[meal] && baseline[date][meal]===data.plan[date]?.[meal]));
+    if(same){
+      const future=dates.filter(date=>date>=todayISO());
+      const proposed=fillRankedMealPlan({plan:data.plan,recipes:data.recipes,dates:future,refresh:true,replaceSaved:true});
+      applyRankedPlanResult(data,proposed);
+    }
+    data.rankedPlanVersion=1;
+    changed=true;
+  }
+  const completed=fillRankedMealPlan({plan:data.plan,recipes:data.recipes,auto:data.rankedPlanAuto,manual:data.rankedPlanManual,dates});
+  data.plan=completed.plan;data.rankedPlanAuto=completed.auto;data.rankedPlanManual=completed.manual;
+  return changed||Boolean(completed.changes.length);
 }
 
 function normalize(data) {
@@ -1203,6 +1222,8 @@ function setPlannedMeal(date, meal, recipeId, successMessage = "Meal planned") {
   }
   if (!state.plan[date]) state.plan[date] = {};
   state.plan[date][meal] = recipeId;
+  state.rankedPlanManual ||= {}; state.rankedPlanManual[date] ||= {}; state.rankedPlanManual[date][meal] = recipeId;
+  if(state.rankedPlanAuto?.[date]) delete state.rankedPlanAuto[date][meal];
   save();
   closeModal();
   render();
@@ -1662,9 +1683,9 @@ function exerciseMedia(name, sets) {
 function renderDailyWellness() {
   const start = dateFromISO(todayISO());
   const dates = Array.from({length:7},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);return isoOf(d)});
-  return `${heading("Daily meals & exercises", "Your NourishPlan meals with an automatically assigned PulseFit exercise plan for every day.")}<p class="muted">Workouts are assigned automatically: Monday Upper A, Tuesday Lower A, Thursday Upper B, Saturday Spartan Circuit. Wednesday, Friday and Sunday are rest or recovery days. This is a suggested recurring schedule based on PulseFit routines, not a live sync of its calendar.</p><div style="display:grid;gap:1rem;margin-top:1rem">${dates.map(date=>{
+  return `${heading("Daily meals & exercises", "Your NourishPlan meals with an automatically assigned PulseFit exercise plan for every day.")}<p class="muted">Workouts are assigned automatically: Monday Upper A, Tuesday Lower A, Thursday Upper B, Saturday Spartan Circuit. Wednesday, Friday and Sunday are rest or recovery days. This is a suggested recurring schedule based on PulseFit routines, not a live sync of its calendar.</p>${rankedPlannerMarkup(dates,"wellness")}<div style="display:grid;gap:1rem;margin-top:1rem">${dates.map(date=>{
     const workout=PULSEFIT_SESSIONS[dailyExerciseFor(date)];
-    return `<section class="surface" style="padding:1.1rem;border-radius:16px"><h2 style="margin:0 0 .8rem">${esc(fmtLong(date))}${date===todayISO()?" · Today":""}</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem"><div><h3>🥗 Meals</h3>${MEALS.map(meal=>{const item=recipeById(planFor(date)[meal]);return `<div style="margin:.55rem 0"><p><strong>${esc(MEAL_LABEL[meal]||meal)}:</strong> ${item?`<a href="${recipePath(item)}" data-route>${esc(item.name)}</a>`:"Not planned"}</p>${renderMealAlternatives(date,meal,item)}${nearbyDining.renderMeal(item, { compact: true })}</div>`}).join("")}<a href="/planner" data-route>Manage meals →</a></div><div><h3>🏃 Exercise</h3>${workout?`<p><strong>${esc(workout.name)}</strong> · ${esc(workout.duration)}</p><p>${esc(workout.focus)}</p><ul style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.65rem;padding:0;margin:1rem 0">${workout.exercises.map(([name,sets])=>exerciseMedia(name,sets)).join("")}</ul>`:"<p><strong>Rest / recovery day</strong></p><p class='muted'>Take it easy today. Optional gentle walking or mobility, based on comfort.</p>"}<a href="https://pulsefit-exercise-app.vercel.app/#plan" target="_blank" rel="noopener noreferrer">Open PulseFit ↗</a></div></div></section>`;
+    return `<section class="surface" style="padding:1.1rem;border-radius:16px"><h2 style="margin:0 0 .8rem">${esc(fmtLong(date))}${date===todayISO()?" · Today":""}</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem"><div><h3>🥗 Meals</h3>${MEALS.map(meal=>{const item=recipeById(planFor(date)[meal]);return `<div style="margin:.55rem 0"><p><strong>${esc(MEAL_LABEL[meal]||meal)}:</strong> ${item?`<a href="${recipePath(item)}" data-route>${esc(item.name)}</a>`:"Not planned"}</p>${item?rankedSlotMarkup(item,date,meal):""}${renderMealAlternatives(date,meal,item)}${nearbyDining.renderMeal(item, { compact: true })}</div>`}).join("")}<a href="/planner" data-route>Manage meals →</a></div><div><h3>🏃 Exercise</h3>${workout?`<p><strong>${esc(workout.name)}</strong> · ${esc(workout.duration)}</p><p>${esc(workout.focus)}</p><ul style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.65rem;padding:0;margin:1rem 0">${workout.exercises.map(([name,sets])=>exerciseMedia(name,sets)).join("")}</ul>`:"<p><strong>Rest / recovery day</strong></p><p class='muted'>Take it easy today. Optional gentle walking or mobility, based on comfort.</p>"}<a href="https://pulsefit-exercise-app.vercel.app/#plan" target="_blank" rel="noopener noreferrer">Open PulseFit ↗</a></div></div></section>`;
   }).join("")}</div>`;
 }
 
@@ -1673,9 +1694,75 @@ function archivedMealHistoryMarkup() {
   return archived.length ? `<details class="surface detail-section nutrition-guidance" style="margin:0 0 16px"><summary><strong>Archived previous meal selections (${archived.length})</strong></summary><p>Previous unreviewed selections are retained here, not in your active meal plan. The planner uses only reviewed reflux-conscious meals.</p><ul>${archived.map(x=>`<li>${esc(x.date)} · ${esc(MEAL_LABEL[x.meal]||x.meal)} · ${esc(x.name)}</li>`).join("")}</ul></details>` : "";
 }
 
+// A reversible plan refresh changes active future slots only; never changes
+// birthdays/Media Noche, recipes, inventory or existing explicit manual picks.
+function applyRankedPlanResult(data,result){
+  if(result.changes.length){
+    data.rankedPlanUndo={changes:result.changes.map(change=>({...change,previousSource:planSlotSource(data.plan,data.rankedPlanAuto,data.rankedPlanManual,change.date,change.meal)}))};
+  }
+  data.plan=result.plan;data.rankedPlanAuto=result.auto;data.rankedPlanManual=result.manual;
+}
+function rankedSlotMarkup(item,date,meal){
+  const a=mealRankAssessment(item);if(!a)return "";
+  const source=planSlotSource(state.plan,state.rankedPlanAuto,state.rankedPlanManual,date,meal);
+  return `<span class="meal-plan-rank" data-planned-rank="${a.rank}">#${a.categoryRank} ${esc(MEAL_LABEL[meal].toLowerCase())} · ${source==="manual"?"Your choice":source==="ranked"?"Ranked plan":"Saved choice"}</span>`;
+}
+function rankedPlannerMarkup(dates,scope){
+  const stats=rankedPlanStats(state.plan,state.recipes,dates);
+  const future=dates.filter(d=>d>=todayISO());
+  const sources=future.flatMap(date=>MEALS.map(meal=>planSlotSource(state.plan,state.rankedPlanAuto,state.rankedPlanManual,date,meal)));
+  const saved=sources.filter(s=>s==="saved").length, manual=sources.filter(s=>s==="manual").length;
+  const dateText=scope==="day"?"day":scope==="wellness"?"next 7 days":"week";
+  const canUndo=state.rankedPlanUndo?.changes?.some(c=>c.date>=todayISO()&&planFor(c.date)[c.meal]===c.to&&planSlotSource(state.plan,state.rankedPlanAuto,state.rankedPlanManual,c.date,c.meal)==="ranked");
+  return `<section class="surface ranked-planner" data-ranked-planner><div class="ranked-planner-heading"><div><h2>Ranked meal plan</h2><p>Higher-ranked meals are prioritized, with protein, produce and starch variety. New slots fill automatically; your choices stay saved.</p></div><a href="/meal-ranking" data-route>View meal rankings ${icon("ph-arrow-right")}</a></div>
+    <div class="ranked-plan-stats"><div><strong data-rank-top-half>${stats.topHalf}/${stats.count}</strong><span>Top-half category ranks</span></div><div><strong>${stats.unique}</strong><span>Different recipes</span></div><div><strong>${stats.vegetables.length}</strong><span>Different vegetables</span></div><div><strong>${stats.fruitDays}/${dates.length}</strong><span>Days with fruit</span></div></div>
+    <p class="ranked-plan-note">Ingredient-based variety, not measured nutrient adequacy. ${saved?`${saved} older saved slot${saved===1?"":"s"} preserved; choose whether to include them in a refresh. `:""}${manual?`${manual} manual choice${manual===1?"":"s"} protected. `:""}Meals and serving needs vary; no low-calorie bonus or weight-loss target is used. </p><p class="ranked-plan-note">Protein variety: ${esc(stats.proteinTypes.map(p=>({fish:"fish",chicken:"chicken",soy:"tofu/soy",egg:"eggs","dairy/soy":"yogurt/soy",legume:"legumes",other:"other"})[p]).join(", ")||"No meals planned")}. Calcium-rich ingredient options (fortified soy or pasteurized yogurt): ${stats.calciumDays}/${dates.length} days. Check individual tolerance and swap as needed.</p>
+    <div class="ranked-plan-actions">${future.length?`<button class="button" type="button" data-ranked-refresh="${scope}">Review ranked ${dateText}</button><button class="button secondary" type="button" data-ranked-refresh="rolling">Review next 4 weeks</button>`:"<span class='muted'>Past dates are preserved.</span>"}${canUndo?'<button class="button secondary" type="button" data-ranked-undo>Undo last refresh</button>':""}</div>
+  </section>`;
+}
+function rankedRefreshDates(scope){
+  if(scope==="rolling"){const start=dateFromISO(todayISO());return Array.from({length:28},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);return isoOf(d)});}
+  if(scope==="day")return [dayDate].filter(d=>d>=todayISO());
+  if(scope==="wellness"){const start=dateFromISO(todayISO());return Array.from({length:7},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);return isoOf(d)});}
+  return weekDates(weekOffset).filter(d=>d>=todayISO());
+}
+function rankedRefreshModal(scope,includeSaved=false){
+  const dates=rankedRefreshDates(scope);
+  if(!dates.length)return;
+  const snapshot=JSON.stringify({plan:state.plan,auto:state.rankedPlanAuto,manual:state.rankedPlanManual,recipes:state.recipes});
+  const saved=dates.flatMap(d=>MEALS.map(m=>planSlotSource(state.plan,state.rankedPlanAuto,state.rankedPlanManual,d,m))).filter(s=>s==="saved").length;
+  const result=fillRankedMealPlan({plan:state.plan,recipes:state.recipes,auto:state.rankedPlanAuto,manual:state.rankedPlanManual,dates,refresh:true,replaceSaved:includeSaved});
+  const stats=rankedPlanStats(result.plan,state.recipes,dates);
+  openModal(`<h2>Review ranked plan</h2><p class="modal-subtitle">${esc(fmtLong(dates[0]))}${dates.length>1?" – "+esc(fmtLong(dates.at(-1))):""}. Your explicitly chosen meals and past dates are protected. Changing saved meals updates grocery requirements.</p>
+  ${saved?`<label class="ranked-include-saved"><input type="checkbox" data-ranked-include-saved ${includeSaved?"checked":""}> Include ${saved} older saved meals (their original selections can be restored with Undo).</label>`:""}
+  <p><strong>${result.changes.length} proposed changes</strong> · ${stats.topHalf}/${stats.count} top-half category ranks · ${stats.unique} different recipes.</p>
+  <div class="ranked-change-list">${result.changes.map(c=>{const item=recipeById(c.to),old=recipeById(c.from),a=mealRankAssessment(item);return `<div class="ranked-change" data-ranked-change>${recipeVisualMarkup(item,"",{mini:true})}<div><small>${esc(fmtDate(c.date))} · ${esc(MEAL_LABEL[c.meal])} · #${a.categoryRank} in category</small><span>${esc(old?.name||"Unplanned")}</span><strong>${esc(item.name)}</strong></div></div>`;}).join("")||'<p>No changes proposed. Include older saved meals if you want to refresh those selections.</p>'}</div>
+  <div class="modal-actions"><button class="button secondary" type="button" data-cancel-ranked>Cancel</button><button class="button" type="button" data-apply-ranked ${result.changes.length?"":"disabled"}>Apply ranked plan</button></div>`);
+  $("[data-ranked-include-saved]")?.addEventListener("change",e=>{rankedRefreshModal(scope,e.target.checked);$("[data-ranked-include-saved]")?.focus();});
+  $("[data-cancel-ranked]").onclick=closeModal;
+  $("[data-apply-ranked]").onclick=()=>{
+   if(!result.changes.length)return;
+   if(snapshot!==JSON.stringify({plan:state.plan,auto:state.rankedPlanAuto,manual:state.rankedPlanManual,recipes:state.recipes})){toast("Meal plan changed. Review the updated proposal.");rankedRefreshModal(scope,includeSaved);return;}
+   applyRankedPlanResult(state,result);save();closeModal();render();toast("Ranked meal plan applied");
+  };
+}
+function undoRankedRefresh(){
+  const changes=state.rankedPlanUndo?.changes||[];
+  let restored=0;
+  for(const c of changes){
+   if(c.date<todayISO()||planFor(c.date)[c.meal]!==c.to||planSlotSource(state.plan,state.rankedPlanAuto,state.rankedPlanManual,c.date,c.meal)!=="ranked")continue;
+   const previous=recipeById(c.from);
+   if(!previous||!isSeniorMealCandidate(previous)||previous.cat!==c.meal)continue;
+   state.plan[c.date][c.meal]=c.from;
+   if(c.previousSource==="ranked"){state.rankedPlanAuto[c.date]||={};state.rankedPlanAuto[c.date][c.meal]=c.from;}
+   else if(state.rankedPlanAuto[c.date])delete state.rankedPlanAuto[c.date][c.meal];
+   restored++;
+  }
+  delete state.rankedPlanUndo;save();render();toast(restored?`Restored ${restored} previous selections`:"No unchanged prior selections to restore");
+}
 function renderPlanner() {
   const actions = `<div class="new-year-planner-actions"><a class="button" href="/new-years-eve" data-route>New Year’s Eve plan</a><a class="button secondary" href="/birthday" data-route>Birthday plan</a><a class="button secondary" href="/planner/visualization" data-route>${icon("ph-cube")} Explore 3D map</a></div>`;
-  return `${heading("Planner", "Plan your week. Meal prices are estimated ingredient costs per serving in Philippine pesos and may vary by store.", actions)}<p class="diabetes-planner-note">Only reviewed reflux-conscious meals are eligible for this planner. Diabetes-specific alternatives appear only when they are also reviewed; a tag does not establish clinical suitability. Arroz caldo and recipes listing milk or milk-derived ingredients offer same-meal-type options without those ingredients. Check package labels for hidden milk. Tap the alternative to swap; only your chosen meal counts toward totals and groceries. Follow the recipe portions and your personal carbohydrate plan. <a href="https://diabetes.org/food-nutrition/meal-planning" target="_blank" rel="noopener noreferrer">Meal-planning guidance</a></p><p style="margin:0 0 1rem"><a class="button secondary" href="/daily-wellness" data-route>🏃 View meals and exercises together →</a></p><p style="margin:12px 0"><button class="button secondary" id="exportPulseFitMeals" type="button">⬇ Export meals to PulseFit</button></p>${nutritionGuidanceMarkup()}${archivedMealHistoryMarkup()}${plannerSyncBanner()}${plannerToolbar()}${plannerMode === "week" ? renderWeekPlanner() : renderDayPlanner()}`;
+  return `${heading("Planner", "Plan your week. Meal prices are estimated ingredient costs per serving in Philippine pesos and may vary by store.", actions)}<p class="diabetes-planner-note">Only reviewed reflux-conscious meals are eligible for this planner. Diabetes-specific alternatives appear only when they are also reviewed; a tag does not establish clinical suitability. Arroz caldo and recipes listing milk or milk-derived ingredients offer same-meal-type options without those ingredients. Check package labels for hidden milk. Tap the alternative to swap; only your chosen meal counts toward totals and groceries. Follow the recipe portions and your personal carbohydrate plan. <a href="https://diabetes.org/food-nutrition/meal-planning" target="_blank" rel="noopener noreferrer">Meal-planning guidance</a></p><p style="margin:0 0 1rem"><a class="button secondary" href="/daily-wellness" data-route>🏃 View meals and exercises together →</a></p><p style="margin:12px 0"><button class="button secondary" id="exportPulseFitMeals" type="button">⬇ Export meals to PulseFit</button></p>${nutritionGuidanceMarkup()}${archivedMealHistoryMarkup()}${plannerSyncBanner()}${plannerToolbar()}${rankedPlannerMarkup(plannerMode==="week"?weekDates(weekOffset):[dayDate],plannerMode)}${plannerMode === "week" ? renderWeekPlanner() : renderDayPlanner()}`;
 }
 
 function mealVisualizationData() {
@@ -2100,7 +2187,7 @@ function renderWeekPlanner() {
       return `<div class="week-cell meal-slot ${date === today ? "today" : ""}">
         <div class="primary-meal-slot">${item ? `<button class="meal-card-button" type="button" data-pick="${date}|${meal}" aria-label="Change ${MEAL_LABEL[meal]} on ${fmtLong(date)}">
           ${recipeVisualMarkup(item, "meal-thumb")}
-          <span class="meal-name">${esc(item.name)}</span><span class="meal-occasion-tags">${occasionTagsMarkup(item)}</span><span class="meal-calories">${item.cal} kcal · <span class="meal-cost" data-meal-cost="${mealCostPeso(item)}">${fmtPeso(mealCostPeso(item))} est.</span></span>
+          <span class="meal-name">${esc(item.name)}</span>${rankedSlotMarkup(item,date,meal)}<span class="meal-occasion-tags">${occasionTagsMarkup(item)}</span><span class="meal-calories">${item.cal} kcal · <span class="meal-cost" data-meal-cost="${mealCostPeso(item)}">${fmtPeso(mealCostPeso(item))} est.</span></span>
         </button>` : `<button class="empty-meal-button" type="button" data-pick="${date}|${meal}">${icon("ph-plus")}<span>Add meal</span></button>`}</div>
         ${renderCalendarMealOptions(date, meal, item?.id)}
         ${renderMealAlternatives(date, meal, item)}
@@ -2164,7 +2251,7 @@ function renderDayPlanner() {
           const item = recipeById(planFor(dayDate)[meal]);
           const times = ["8:00 AM", "12:30 PM", "3:30 PM", "6:00 PM"];
           const primary = item ? `<div class="timeline-row">
-            <span class="meal-type-icon">${icon(MEAL_ICON[meal])}</span><span class="meal-time">${times[index]}</span>${recipeVisualMarkup(item, "timeline-visual")}<div class="timeline-copy"><strong>${esc(item.name)}</strong><div class="meal-occasion-tags">${occasionTagsMarkup(item)}</div><span>${MEAL_LABEL[meal]} · ${item.cal} kcal · <span class="meal-cost" data-meal-cost="${mealCostPeso(item)}">${fmtPeso(mealCostPeso(item))} est.</span></span></div><button class="icon-button" type="button" data-pick="${dayDate}|${meal}" aria-label="Change meal">${icon("ph-dots-three-vertical")}</button>
+            <span class="meal-type-icon">${icon(MEAL_ICON[meal])}</span><span class="meal-time">${times[index]}</span>${recipeVisualMarkup(item, "timeline-visual")}<div class="timeline-copy"><strong>${esc(item.name)}</strong>${rankedSlotMarkup(item,dayDate,meal)}<div class="meal-occasion-tags">${occasionTagsMarkup(item)}</div><span>${MEAL_LABEL[meal]} · ${item.cal} kcal · <span class="meal-cost" data-meal-cost="${mealCostPeso(item)}">${fmtPeso(mealCostPeso(item))} est.</span></span></div><button class="icon-button" type="button" data-pick="${dayDate}|${meal}" aria-label="Change meal">${icon("ph-dots-three-vertical")}</button>
           </div>` : `<button class="timeline-row empty-day-row" type="button" data-pick="${dayDate}|${meal}"><span class="meal-type-icon">${icon(MEAL_ICON[meal])}</span><span class="meal-time">${times[index]}</span><span></span><span>Add ${MEAL_LABEL[meal].toLowerCase()}</span>${icon("ph-plus")}</button>`;
           return `<div class="timeline-meal-group">${primary}${renderCalendarMealOptions(dayDate, meal, item?.id)}${renderMealAlternatives(dayDate, meal, item)}${nearbyDining.renderMeal(item)}</div>`;
         }).join("")}
@@ -2922,8 +3009,8 @@ function pickerRows(date, meal, query = "") {
     || item.name.toLowerCase().includes(normalizedQuery)
     || [...item.tags,...occasionTagsFor(item).map(occasionLabel)].join(" ").toLowerCase().includes(normalizedQuery)))
     .filter((item) => !["reflux-conscious", "senior", "media noche"].includes(normalizedQuery) || isCuratedSeniorRecipe(item));;
-  const sorted = [...matches].sort((a, b) => Number(b.cat === meal) - Number(a.cat === meal) || a.name.localeCompare(b.name));
-  return sorted.length ? sorted.map((item) => `<button class="picker-row" type="button" data-choose-recipe="${item.id}" data-picker-date="${date}" data-picker-meal="${meal}">${recipeVisualMarkup(item, "", { mini: true })}<div><strong>${esc(item.name)}</strong><div class="meal-occasion-tags">${occasionTagsMarkup(item)}</div><span>${item.cal} kcal · ${fmtPeso(mealCostPeso(item))} est. · ${item.time} min</span></div><span class="tag">${MEAL_LABEL[item.cat]}</span></button>`).join("") : '<div class="empty-state">No matching recipes.</div>';
+  const sorted = [...matches].sort((a, b) => (mealRankAssessment(a)?.categoryRank??Infinity)-(mealRankAssessment(b)?.categoryRank??Infinity) || a.name.localeCompare(b.name));
+  return sorted.length ? sorted.map((item) => `<button class="picker-row" type="button" data-choose-recipe="${item.id}" data-picker-date="${date}" data-picker-meal="${meal}">${recipeVisualMarkup(item, "", { mini: true })}<div><strong>${esc(item.name)}</strong><div class="meal-occasion-tags">${occasionTagsMarkup(item)}</div><span>${item.cal} kcal · ${fmtPeso(mealCostPeso(item))} est. · ${item.time} min</span></div><span class="tag">#${mealRankAssessment(item)?.categoryRank??"–"} ${MEAL_LABEL[item.cat]}</span></button>`).join("") : '<div class="empty-state">No matching recipes.</div>';
 }
 
 function pickerModal(date, meal) {
@@ -3151,6 +3238,8 @@ function movePurchasedToInventory() {
 
 function wire(route) {
   nearbyDining.wire();
+  $$("[data-ranked-refresh]").forEach(button=>button.addEventListener("click",()=>rankedRefreshModal(button.dataset.rankedRefresh)));
+  $("[data-ranked-undo]")?.addEventListener("click",undoRankedRefresh);
   if(route.section==="meal-ranking"){
     $$("[data-meal-rank-filter]").forEach(select=>select.addEventListener("change",()=>{mealRankFilters[select.dataset.mealRankFilter]=select.value;render();}));
     $("#mealRankSearch")?.addEventListener("input",event=>{mealRankFilters.query=event.target.value;const cursor=event.target.selectionStart;render();const input=$("#mealRankSearch");input?.focus();input?.setSelectionRange(cursor,cursor);});
