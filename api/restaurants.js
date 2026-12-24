@@ -1,11 +1,14 @@
-import { validateRestaurantLocation } from "../server/restaurants.mjs";
+import { validateRestaurantLocation, searchOpenRestaurants } from "../server/restaurants.mjs";
 import { searchGoogleOpenRestaurants } from "../server/google-restaurants.mjs";
 import { searchOfficialRestaurants } from "../server/official-dining.mjs";
 
 export async function searchConfiguredProvider(input, {
   apiKey = process.env.GOOGLE_PLACES_API_KEY || process.env.GOOGLE_MAPS_API_KEY,
-  google = searchGoogleOpenRestaurants, official = searchOfficialRestaurants
+  google = searchGoogleOpenRestaurants, official = searchOfficialRestaurants, osm = searchOpenRestaurants
 } = {}) {
+  if (input.wider === true) {
+    try { const result = await osm(input,{timeoutMs:7000}); if (result.places.length || result.nearbyPlaces?.length) return {...result,liveDiscoveryAvailable:true}; } catch { /* use saved directory if public provider unavailable */ }
+  }
   if (apiKey) {
     try {
       const live = await google(input, { apiKey });
@@ -31,7 +34,9 @@ export async function handleRestaurantRequest(request, { search = searchConfigur
   try {
     const text = await request.text();
     if (text.length > 1024) return json({ error: "Location request is too large." }, 413);
-    input = validateRestaurantLocation(JSON.parse(text));
+    const raw = JSON.parse(text);
+    input = validateRestaurantLocation(raw);
+    if (raw.wider === true) input.wider = true;
   } catch { return json({ error: "Provide a valid current location and search radius." }, 400); }
   try { return json(await search(input)); }
   catch {

@@ -3214,3 +3214,12 @@ html :is(.tabs,.toolbar,.filter-bar,.filters,.actions,.button-row,.dialog-action
 .ingredient-source{display:inline-block;margin:4px 0 0 84px;font-size:12px;color:var(--forest-700);text-decoration:underline}
 .covered-main>.ingredient-brand{font-size:12px;color:var(--muted)}
 @media(max-width:650px){.ingredient-source{margin-left:68px}}
+.grocery-guide-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;align-items:start}.grocery-guide-figure{margin:0;padding:12px}.grocery-guide-figure img{display:block;max-width:100%;height:auto;border-radius:8px}.grocery-guide-figure figcaption{color:var(--muted);font-size:12px;margin:8px 0 0;text-align:center}.grocery-guide-layout .ingredient-row{align-items:flex-start;flex-direction:column;gap:4px}.grocery-guide-layout .ingredient-row span{color:var(--muted)}
+.meal-alternative.milk-alternative,.meal-alternative.arroz-caldo-alternative{border-color:var(--forest-700)}
+@media(max-width:750px){.grocery-guide-layout{grid-template-columns:1fr}.grocery-guide-layout .detail-section{min-width:0}}
+
+.dining-directory-results{grid-column:1/-1;max-width:100%;padding:12px;background:var(--surface,white);border:1px solid var(--line,#dbe4dc);border-radius:12px}
+.dining-directory-results summary{cursor:pointer;font-weight:700}.dining-directory-results p{font-size:.82rem;color:var(--muted,#526257)}
+.dining-directory-results ul{padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px;margin:12px 0}
+.dining-directory-results li{display:grid;min-width:0;gap:4px;padding:10px;border:1px solid var(--line,#dbe4dc);border-radius:8px;overflow-wrap:anywhere}
+.dining-directory-results small{font-size:.76rem}

@@ -48,6 +48,7 @@ function safeUrl(value) {
 
 export function restaurantsFromElements(elements, location, now = new Date()) {
   const places = [];
+  const nearbyPlaces = [];
   let unknownCount = 0;
   let closedCount = 0;
   const seen = [];
@@ -63,14 +64,15 @@ export function restaurantsFromElements(elements, location, now = new Date()) {
     seen.push({ name: tags.name.toLowerCase(), point });
     const state = openingState(tags.opening_hours, point, now);
     const kitchenState = tags["opening_hours:kitchen"] ? openingState(tags["opening_hours:kitchen"], point, now) : "open";
-    if (state === "closed" || kitchenState === "closed") { closedCount += 1; continue; }
-    if (state !== "open" || kitchenState !== "open") { unknownCount += 1; continue; }
+    const openingStatus = state === "closed" || kitchenState === "closed" ? "closed" : state !== "open" || kitchenState !== "open" ? "unknown" : "open";
+    if (openingStatus === "closed") closedCount += 1;
+    if (openingStatus === "unknown") unknownCount += 1;
     if (!["node", "way", "relation"].includes(item.type) || !Number.isSafeInteger(item.id)) continue;
-    places.push({
+    (openingStatus === "open" ? places : nearbyPlaces).push({
       id: `${item.type}/${item.id}`, name: String(tags.name).slice(0, 180),
       lat: point.lat, lng: point.lng, distanceKm: Math.round(distanceKm * 100) / 100,
       cuisine: String(tags.cuisine || "").slice(0, 200),
-      amenity: tags.amenity || "bakery", hours: tags.opening_hours, openNow: true,
+      amenity: tags.amenity || "bakery", hours: tags.opening_hours ?? null, openingStatus, openNow: openingStatus === "unknown" ? null : openingStatus === "open",
       address: [tags["addr:housenumber"], tags["addr:street"], tags["addr:suburb"], tags["addr:city"]].filter(Boolean).join(" ").slice(0, 250),
       sourceUrl: `https://www.openstreetmap.org/${item.type}/${item.id}`,
       menuUrl: safeUrl(tags["website:menu"] || tags["contact:website:menu"]),
@@ -78,10 +80,11 @@ export function restaurantsFromElements(elements, location, now = new Date()) {
     });
   }
   places.sort((a, b) => a.distanceKm - b.distanceKm || a.name.localeCompare(b.name));
-  return { places: places.slice(0, 100), unknownCount, closedCount };
+  nearbyPlaces.sort((a,b)=>a.distanceKm-b.distanceKm || a.name.localeCompare(b.name));
+  return { places: places.slice(0, 100), nearbyPlaces: nearbyPlaces.slice(0,100), unknownCount, closedCount };
 }
 
-export async function fetchRestaurantElements(location, { fetchImpl = fetch, nowMs = Date.now() } = {}) {
+export async function fetchRestaurantElements(location, { fetchImpl = fetch, nowMs = Date.now(), timeoutMs = 26000 } = {}) {
   // Round before sending coordinates to the public data provider (about 100 m).
   const lat = Number(location.lat.toFixed(3));
   const lng = Number(location.lng.toFixed(3));
@@ -98,7 +101,7 @@ export async function fetchRestaurantElements(location, { fetchImpl = fetch, now
         "Content-Type": "application/x-www-form-urlencoded",
         "User-Agent": "NourishPlan/1.0 (https://healthy-recipes-murex.vercel.app; nearby dining search)"
       },
-      body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(26000)
+      body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(timeoutMs)
     });
     if (!response.ok) throw new Error("Restaurant data is temporarily unavailable. Try again shortly.");
     const data = await response.json();

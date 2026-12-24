@@ -6,6 +6,7 @@ import { ingredientGuidance, ingredientVisual, brandExample, GROCERY_HEALTH_SOUR
 import { EMPTY_LOCATION, STORE_AREAS, locationIsUsable, validPosition, locationFromPosition, LOCATION_TARGET_ACCURACY_METERS, LOCATION_MAX_AGE_MS } from "./lib/store-location.mjs";
 import { fillRollingMealPlan, MEAL_TYPES } from "./lib/meal-plan.mjs";
 import { diabeticAlternativeFor, isDiabeticFriendlyRecipe } from "./lib/diabetic-alternatives.mjs";
+import { PREFERENCE_RULES, preferenceAlternativeFor } from "./lib/preference-alternatives.mjs";
 import { createNearbyDining } from "./lib/nearby-dining.mjs";
 import { resolveRecipeVisual, recipeVisualSignature } from "./lib/recipe-photos.mjs";
 import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, ALL_SENIOR_RECIPES, SENIOR_GUIDANCE, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations } from "./lib/senior-recipes.mjs";
@@ -251,7 +252,7 @@ const MEAL_VISUAL = {
   dinner: { color: "#91a5df", glow: "rgba(145, 165, 223, 0.35)" },
   snack: { color: "#e27d62", glow: "rgba(226, 125, 98, 0.35)" }
 };
-const CONTENT_VERSION = 21;
+const CONTENT_VERSION = 22;
 
 const PHOTOS = {
   oats: "https://images.unsplash.com/photo-1494390248081-4e521a5940db?auto=format&fit=crop&w=720&q=82",
@@ -1122,6 +1123,7 @@ const NAV = [
   { key: "recipes", path: "/recipes", label: "Recipes", icon: "ph-bowl-food" },
   { key: "inventory", path: "/inventory", label: "Inventory", icon: "ph-archive" },
   { key: "grocery", path: "/grocery", label: "Grocery", icon: "ph-shopping-cart-simple" },
+  { key:"grocery-guide", path:"/grocery-guide", label:"Grocery Guide", icon:"ph-list-checks" },
   { key: "stores", path: "/stores", label: "Nearby Stores", icon: "ph-map-pin" }
 ];
 
@@ -1173,7 +1175,8 @@ function setPlannedMeal(date, meal, recipeId, successMessage = "Meal planned") {
 const MEAL_ALTERNATIVE_RULES = [
   { key: "diabetes", label: "Diabetic-friendly alternative" },
   { key: "hummus", term: "hummus", label: "Hummus-free alternative" },
-  { key: "turkey", term: "turkey", label: "Turkey-free alternative" }
+  { key: "turkey", term: "turkey", label: "Turkey-free alternative" },
+  ...PREFERENCE_RULES
 ];
 
 function recipeContainsTerm(item, term) {
@@ -1201,13 +1204,13 @@ function renderMealAlternatives(date, meal, currentItem) {
   return MEAL_ALTERNATIVE_RULES.map((rule) => {
     const alternative = rule.key === "diabetes"
       ? diabeticAlternativeFor({ date, meal, currentItem, recipes: state.recipes.filter(isSeniorMealCandidate), plan: state.plan })
-      : mealAlternativeFor(date, meal, currentItem, rule.term);
+      : rule.matches ? preferenceAlternativeFor({date,meal,currentItem,recipes:state.recipes,plan:state.plan,rule}) : mealAlternativeFor(date, meal, currentItem, rule.term);
     if (rule.key === "diabetes" && currentItem && !isDiabeticFriendlyRecipe(currentItem) && !alternative) {
       return `<p class="diabetes-alternative-unavailable" role="status">No diabetic-friendly ${MEAL_LABEL[meal].toLowerCase()} alternative is available without repeating a nearby meal.</p>`;
     }
-    if (!alternative) return "";
+    if (!alternative) return rule.matches?.(currentItem) ? `<p class="diabetes-alternative-unavailable">No eligible ${esc(rule.label.toLowerCase())} without repeating an adjacent meal. Choose another reviewed recipe.</p>` : "";
     return `<button class="meal-alternative ${rule.key}-alternative" type="button" data-use-meal-alternative="${date}|${meal}|${alternative.id}|${rule.key}" data-alternative-kind="${rule.key}" aria-label="Use ${rule.label.toLowerCase()} ${esc(alternative.name)}">
-      ${recipeVisualMarkup(alternative, "", { mini: true })}<span><small>${rule.label}</small><strong>${esc(alternative.name)}</strong>${rule.key === "diabetes" ? `<span class="alternative-nutrition">${alternative.cal} kcal · ${fmtPeso(mealCostPeso(alternative))} est. · Swap meal</span>` : ""}</span>${icon("ph-swap")}
+      ${recipeVisualMarkup(alternative, "", { mini: true })}<span><small>${rule.label}</small><strong>${esc(alternative.name)}</strong>${rule.key === "diabetes" || rule.matches ? `<span class="alternative-nutrition">${alternative.cal} kcal · ${fmtPeso(mealCostPeso(alternative))} est. · Swap meal${rule.key==="milk"?" · Check packaged food labels":""}</span>` : ""}</span>${icon("ph-swap")}
     </button>`;
   }).join("");
 }
@@ -1399,6 +1402,7 @@ function routeState() {
   }
   if (path === "/inventory") return { section: "inventory" };
   if (path === "/grocery") return { section: "grocery" };
+  if(path==="/grocery-guide") return {section:"grocery-guide"};
   if (path.startsWith("/grocery/")) {
     const slug = decodeRouteSegment(path.split("/")[2] || "");
     if (slug === null) return { section: "not-found" };
@@ -1495,6 +1499,7 @@ function render() {
   else if (route.section === "recipes") body = renderRecipes();
   else if (route.section === "inventory") body = renderInventory();
   else if (route.section === "grocery") body = renderGrocery();
+  else if (route.section === "grocery-guide") body = renderGroceryGuide();
   else if (route.section === "stores") body = renderStores();
   else body = renderNotFound();
   $("#app").innerHTML = shell(route, body);
@@ -1610,7 +1615,7 @@ function renderDailyWellness() {
   const dates = Array.from({length:7},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);return isoOf(d)});
   return `${heading("Daily meals & exercises", "Your NourishPlan meals with an automatically assigned PulseFit exercise plan for every day.")}<p class="muted">Workouts are assigned automatically: Monday Upper A, Tuesday Lower A, Thursday Upper B, Saturday Spartan Circuit. Wednesday, Friday and Sunday are rest or recovery days. This is a suggested recurring schedule based on PulseFit routines, not a live sync of its calendar.</p><div style="display:grid;gap:1rem;margin-top:1rem">${dates.map(date=>{
     const workout=PULSEFIT_SESSIONS[dailyExerciseFor(date)];
-    return `<section class="surface" style="padding:1.1rem;border-radius:16px"><h2 style="margin:0 0 .8rem">${esc(fmtLong(date))}${date===todayISO()?" · Today":""}</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem"><div><h3>🥗 Meals</h3>${MEALS.map(meal=>{const item=recipeById(planFor(date)[meal]);return `<div style="margin:.55rem 0"><p><strong>${esc(MEAL_LABEL[meal]||meal)}:</strong> ${item?`<a href="${recipePath(item)}" data-route>${esc(item.name)}</a>`:"Not planned"}</p>${nearbyDining.renderMeal(item, { compact: true })}</div>`}).join("")}<a href="/planner" data-route>Manage meals →</a></div><div><h3>🏃 Exercise</h3>${workout?`<p><strong>${esc(workout.name)}</strong> · ${esc(workout.duration)}</p><p>${esc(workout.focus)}</p><ul style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.65rem;padding:0;margin:1rem 0">${workout.exercises.map(([name,sets])=>exerciseMedia(name,sets)).join("")}</ul>`:"<p><strong>Rest / recovery day</strong></p><p class='muted'>Take it easy today. Optional gentle walking or mobility, based on comfort.</p>"}<a href="https://pulsefit-exercise-app.vercel.app/#plan" target="_blank" rel="noopener noreferrer">Open PulseFit ↗</a></div></div></section>`;
+    return `<section class="surface" style="padding:1.1rem;border-radius:16px"><h2 style="margin:0 0 .8rem">${esc(fmtLong(date))}${date===todayISO()?" · Today":""}</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1rem"><div><h3>🥗 Meals</h3>${MEALS.map(meal=>{const item=recipeById(planFor(date)[meal]);return `<div style="margin:.55rem 0"><p><strong>${esc(MEAL_LABEL[meal]||meal)}:</strong> ${item?`<a href="${recipePath(item)}" data-route>${esc(item.name)}</a>`:"Not planned"}</p>${renderMealAlternatives(date,meal,item)}${nearbyDining.renderMeal(item, { compact: true })}</div>`}).join("")}<a href="/planner" data-route>Manage meals →</a></div><div><h3>🏃 Exercise</h3>${workout?`<p><strong>${esc(workout.name)}</strong> · ${esc(workout.duration)}</p><p>${esc(workout.focus)}</p><ul style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.65rem;padding:0;margin:1rem 0">${workout.exercises.map(([name,sets])=>exerciseMedia(name,sets)).join("")}</ul>`:"<p><strong>Rest / recovery day</strong></p><p class='muted'>Take it easy today. Optional gentle walking or mobility, based on comfort.</p>"}<a href="https://pulsefit-exercise-app.vercel.app/#plan" target="_blank" rel="noopener noreferrer">Open PulseFit ↗</a></div></div></section>`;
   }).join("")}</div>`;
 }
 
@@ -1621,7 +1626,7 @@ function archivedMealHistoryMarkup() {
 
 function renderPlanner() {
   const actions = `<a class="button secondary" href="/planner/visualization" data-route>${icon("ph-cube")} Explore 3D map</a>`;
-  return `${heading("Planner", "Plan your week. Meal prices are estimated ingredient costs per serving in Philippine pesos and may vary by store.", actions)}<p class="diabetes-planner-note">Only reviewed reflux-conscious meals are eligible for this planner. Diabetes-specific alternatives appear only when they are also reviewed; a tag does not establish clinical suitability. Tap the alternative to swap; only your chosen meal counts toward totals and groceries. Follow the recipe portions and your personal carbohydrate plan. <a href="https://diabetes.org/food-nutrition/meal-planning" target="_blank" rel="noopener noreferrer">Meal-planning guidance</a></p><p style="margin:0 0 1rem"><a class="button secondary" href="/daily-wellness" data-route>🏃 View meals and exercises together →</a></p><p style="margin:12px 0"><button class="button secondary" id="exportPulseFitMeals" type="button">⬇ Export meals to PulseFit</button></p>${nutritionGuidanceMarkup()}${archivedMealHistoryMarkup()}${plannerSyncBanner()}${plannerToolbar()}${plannerMode === "week" ? renderWeekPlanner() : renderDayPlanner()}`;
+  return `${heading("Planner", "Plan your week. Meal prices are estimated ingredient costs per serving in Philippine pesos and may vary by store.", actions)}<p class="diabetes-planner-note">Only reviewed reflux-conscious meals are eligible for this planner. Diabetes-specific alternatives appear only when they are also reviewed; a tag does not establish clinical suitability. Arroz caldo and recipes listing milk or milk-derived ingredients offer same-meal-type options without those ingredients. Check package labels for hidden milk. Tap the alternative to swap; only your chosen meal counts toward totals and groceries. Follow the recipe portions and your personal carbohydrate plan. <a href="https://diabetes.org/food-nutrition/meal-planning" target="_blank" rel="noopener noreferrer">Meal-planning guidance</a></p><p style="margin:0 0 1rem"><a class="button secondary" href="/daily-wellness" data-route>🏃 View meals and exercises together →</a></p><p style="margin:12px 0"><button class="button secondary" id="exportPulseFitMeals" type="button">⬇ Export meals to PulseFit</button></p>${nutritionGuidanceMarkup()}${archivedMealHistoryMarkup()}${plannerSyncBanner()}${plannerToolbar()}${plannerMode === "week" ? renderWeekPlanner() : renderDayPlanner()}`;
 }
 
 function mealVisualizationData() {
@@ -1677,7 +1682,7 @@ function mealVizDetails(node, data) {
       <h2>${esc(item.name)}</h2>
       <div class="meal-viz-nutrition"><span><strong>${item.cal}</strong> kcal</span><span><strong>${fmtPeso(mealCostPeso(item))}</strong> estimated</span><span><strong>${item.time}</strong> min</span><span><strong>${item.ingredients.length}</strong> ingredients</span></div>
       <div class="tags">${item.tags.slice(0, 4).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}</div>
-      ${nearbyDining.renderMeal(item)}
+      ${renderMealAlternatives(date,meal,item)}${nearbyDining.renderMeal(item)}
       <a class="button meal-viz-recipe-link" href="${recipePath(item)}" data-route>View recipe ${icon("ph-arrow-right")}</a>`;
   }
 
@@ -1898,6 +1903,7 @@ function initMealVisualization() {
     details.querySelectorAll("[data-viz-select]").forEach((button) => button.addEventListener("click", () => {
       selectNode(data.nodes.find((candidate) => candidate.key === button.dataset.vizSelect));
     }));
+    details.querySelectorAll("[data-use-meal-alternative]").forEach(button=>button.addEventListener("click",()=>{const [date,meal,id,kind]=button.dataset.useMealAlternative.split("|");setPlannedMeal(date,meal,id,`${MEAL_ALTERNATIVE_RULES.find(r=>r.key===kind)?.label||"Alternative"} planned`)}));
     details.querySelector("[data-route]")?.addEventListener("click", (event) => {
       event.preventDefault();
       navigate(event.currentTarget.getAttribute("href"));
@@ -2170,6 +2176,10 @@ function renderRecipes() {
       </a>${nearbyDining.renderMeal(item, { limit: 2 })}</article>`).join("")}</div>` : `<div class="surface empty-state">${icon("ph-bowl-food")}No recipes match those filters.</div>`}`;
 }
 
+function recipePreferenceAlternatives(item){
+ const choices=PREFERENCE_RULES.filter(rule=>rule.matches(item)).map(rule=>({rule,alternative:preferenceAlternativeFor({meal:item.cat,currentItem:item,recipes:state.recipes,rule})}));
+ return choices.length?`<section class="surface detail-section"><h2>Meal alternatives</h2>${choices.map(({rule,alternative})=>alternative?`<a class="meal-alternative" href="${recipePath(alternative)}" data-route>${recipeVisualMarkup(alternative,"",{mini:true})}<span><small>${esc(rule.label)}</small><strong>${esc(alternative.name)}</strong><span class="alternative-nutrition">${alternative.cal} kcal estimated · View recipe</span></span>${icon("ph-arrow-right")}</a>`:`<p>No reviewed ${esc(rule.label.toLowerCase())} for this course.</p>`).join("")}<p class="recipe-visual-note">Milk-free ingredient options omit declared dairy and plant milks. Check packaged-food labels and cross-contact if avoiding milk for allergy.</p></section>`:"";
+}
 function renderRecipeDetail(item) {
   if (!item) return renderNotFound();
   const calendarNotes = [...new Set([...(item.sourceNotes || []), item.sourceNote].filter(Boolean))];
@@ -2190,6 +2200,7 @@ function renderRecipeDetail(item) {
     <div class="detail-grid">
       ${sourceNote}
       ${renderRecipeHealthNote(item)}
+      ${recipePreferenceAlternatives(item)}
       <section class="surface detail-section"><h2>Ingredients</h2>${item.ingredients.map((ingredient) => `<div class="ingredient-row"><span>${esc(ingredient.name)}</span><strong>${ingredient.qty} ${esc(ingredient.unit)}</strong></div>`).join("") || '<div class="empty-state">No ingredients listed.</div>'}</section>
       <aside class="surface detail-section"><h2>Meal overview</h2>${recipeVisualMarkup(item, "recipe-detail-visual")}${nearbyDining.renderMeal(item, { limit: 6 })}<div class="grocery-bridge" style="grid-template-columns:1fr"><a href="/grocery" data-route>${icon("ph-basket")}<div><strong>Check your grocery list</strong><span>See what you already have and what to buy</span></div>${icon("ph-caret-right")}</a></div></aside>
       <section class="surface detail-section" style="grid-column:1/-1"><h2>Method</h2>${item.steps.map((step, index) => `<div class="step-row"><span class="step-number">${index + 1}</span><span>${esc(step)}</span></div>`).join("") || '<div class="empty-state">No steps listed.</div>'}</section>
@@ -2240,6 +2251,9 @@ function grocerySectionContent(section, content) {
   return `<div class="grocery-section-content" id="grocery-${section}-content" ${grocerySections[section] ? "" : "hidden"}>${content}</div>`;
 }
 
+function renderGroceryGuide(){
+ return `${heading("Healthy Grocery Guide","A visual shopping reference for reviewed reflux-conscious meals.",`<a class="button secondary" href="/grocery" data-route>${icon("ph-basket")} Open shopping list</a><a class="button" href="/assets/food/healthy-grocery-guide.webp" download>Save infographic</a>`)}${shoppingGuidance()}<div class="grocery-guide-layout"><figure class="surface grocery-guide-figure"><img src="/assets/food/healthy-grocery-guide.webp" alt="Healthy grocery list: grains and starches, vegetables, fruit, protein, dairy and plant options, pantry and drinks. Full text below."/><figcaption>Illustrated grocery guide · personal tolerance varies.</figcaption></figure><section class="surface detail-section"><h2>Shopping checklist</h2>${[["Grains & starches", "Rolled oats, brown rice, whole-wheat bread, kamote"],["Vegetables","Pechay, sayote, kalabasa, carrots"],["Fruit","Banana, papaya, pear, honeydew"],["Protein","Plain tofu, eggs, boneless fish, skinless chicken"],["Dairy & plant options","Plain low-fat yogurt, unsweetened fortified soy milk (only if tolerated)"],["Pantry & drinks","Olive oil, chia seeds, unsalted broth, drinking water"]].map(([label,foods])=>`<div class="ingredient-row"><strong>${label}</strong><span>${foods}</span></div>`).join("")}<p class="recipe-visual-note">Choose plain, low-sodium products; check labels. Milk-free choices include water, tofu, and meals without dairy or plant milk. Avoid personal reflux triggers; talk to a healthcare professional about nutrition needs.</p></section></div>`;
+}
 function renderGrocery() {
   const { dates, toBuy, covered } = groceryData();
   const recipeIngredients = allRecipeIngredients(state.recipes.filter(isCuratedSeniorRecipe));
@@ -2250,7 +2264,7 @@ function renderGrocery() {
   const checkedCount = toBuy.filter((item) => state.checked[item.key]).length
     + extras.filter((item) => state.checked[`x:${item.id}`]).length;
   const total = toBuy.length + extras.length;
-  const actions = `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="button secondary" href="/stores" data-route>${icon("ph-map-pin")} Compare Stores</a><button class="button" type="button" data-new-extra>${icon("ph-plus")} Add Extra</button></div>`;
+  const actions = `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="button secondary" href="/grocery-guide" data-route>${icon("ph-list-checks")} Grocery guide</a><a class="button secondary" href="/stores" data-route>${icon("ph-map-pin")} Compare Stores</a><button class="button" type="button" data-new-extra>${icon("ph-plus")} Add Extra</button></div>`;
   const purchasedAction = checkedCount ? `<button class="button small" type="button" data-purchased>Move ${checkedCount} to inventory</button>` : "";
   const toBuyContent = total
     ? `${toBuy.map((item) => groceryRow(item, item.key)).join("")}${extras.map((item) => groceryRow(item, `x:${item.id}`, true)).join("")}`

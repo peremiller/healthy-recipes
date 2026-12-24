@@ -44,8 +44,8 @@ try {
       assert.equal(await page.locator('.recipe-card').count(), 60);
       assert.equal(await page.locator('.recipe-card [data-visual-kind="illustration"]').count(),60);
       await page.locator('[data-recipe-occasion="media-noche"]').click();
-      assert.equal(await page.locator('.recipe-card').count(),46);
-      assert.equal(await page.locator('.recipe-card [data-occasion-tag="media-noche"]').count(),46);
+      assert.equal(await page.locator('.recipe-card').count(),38);
+      assert.equal(await page.locator('.recipe-card [data-occasion-tag="media-noche"]').count(),38);
       await page.locator('[data-recipe-occasion="birthday"]').click();
       assert.equal(await page.locator('.recipe-card').count(),50);
       await page.locator('[data-recipe-occasion="all"]').click();
