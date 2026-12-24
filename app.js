@@ -1261,6 +1261,7 @@ let recipeCat = "all";
 let recipeCollection = "senior";
 let recipeKind = "all";
 let recipeOccasion = "all";
+let recipeNoMilk = false;
 let storeSort = "nearest";
 const grocerySections = {
   toBuy: true,
@@ -2458,8 +2459,20 @@ function renderRecipeHealthNote(item) {
     <p><a href="${SENIOR_GUIDANCE.reflux}" target="_blank" rel="noopener noreferrer">Reflux guidance</a> · <a href="${SENIOR_GUIDANCE.foodSafety}" target="_blank" rel="noopener noreferrer">Food safety</a></p></section>`;
 }
 
+const NO_MILK_TAG = "No Milk Ingredient";
+function hasNoMilkIngredient(item) {
+  return Array.isArray(item?.ingredients) && item.ingredients.length > 0 && item.ingredients.every(i => typeof i?.name === "string" && i.name.trim()) && !hasMilkIngredient(item);
+}
+function isNoMilkTag(tag) {
+  return /^no[\s-]+milk[\s-]+ingredients?$/i.test(String(tag).trim());
+}
+function visibleRecipeTags(item) {
+  const tags = (item.tags || []).filter(tag => !isNoMilkTag(tag));
+  return hasNoMilkIngredient(item) ? [NO_MILK_TAG, ...tags] : tags;
+}
 function refreshRecipeTags(item) {
   refreshOccasionTags(item);
+  item.tags = (item.tags || []).filter(tag => !isNoMilkTag(tag)); // Derived from current ingredients, never a manual claim.
   const salad = /\bsalads?\b/i.test(item.name) || item.tags.some(t=>/^salads?$/i.test(t));
   item.tags = [...new Set([...(salad?["salad"]:[]),...item.tags.filter(t=>!/^salads?$/i.test(t))])];
   const salmon = isCuratedSeniorRecipe(item) && item.ingredients.some(i=>i.name.toLowerCase()==="boneless salmon fillet");
@@ -2531,8 +2544,8 @@ function renderRecipes() {
   const query = recipeQuery.trim().toLowerCase();
   const list = state.recipes.filter((item) => {
     const matchesCategory = recipeCat === "all" || item.cat === recipeCat;
-    const haystack = [item.name, ...(item.aliases || []), ...item.tags, ...occasionTagsFor(item).map(occasionLabel), ...item.ingredients.map((ingredient) => ingredient.name)].join(" ").toLowerCase();
-    return matchesCategory && (recipeCollection === "archive" ? !isCuratedSeniorRecipe(item) : isCuratedSeniorRecipe(item) && (recipeCollection === "senior" || item.tags.includes(recipeCollection))) && (recipeKind === "all" || (recipeKind === "salad" ? item.tags.includes("salad") : isCuratedSeniorRecipe(item) && item.tags.includes(recipeKind))) && (recipeOccasion === "all" || occasionTagsFor(item).includes(recipeOccasion)) && (!query || haystack.includes(query));
+    const haystack = [item.name, ...(item.aliases || []), ...visibleRecipeTags(item), ...occasionTagsFor(item).map(occasionLabel), ...item.ingredients.map((ingredient) => ingredient.name)].join(" ").toLowerCase();
+    return (!recipeNoMilk || hasNoMilkIngredient(item)) && matchesCategory && (recipeCollection === "archive" ? !isCuratedSeniorRecipe(item) : isCuratedSeniorRecipe(item) && (recipeCollection === "senior" || item.tags.includes(recipeCollection))) && (recipeKind === "all" || (recipeKind === "salad" ? item.tags.includes("salad") : isCuratedSeniorRecipe(item) && item.tags.includes(recipeKind))) && (recipeOccasion === "all" || occasionTagsFor(item).includes(recipeOccasion)) && (!query || haystack.includes(query));
   });
   if(recipeKind==="salad"&&recipeCollection!=="archive") list.sort((a,b)=>(saladAssessment(a)?.rank??Infinity)-(saladAssessment(b)?.rank??Infinity));
   const actions = `<div class="new-year-planner-actions"><a class="button secondary" href="/meal-ranking" data-route>All meal rankings</a><a class="button secondary" href="/birthday" data-route>Birthday plan</a><a class="button secondary" href="/salad-ranking" data-route>Salad rankings</a><a class="button secondary" href="/new-years-eve#ny-ranking" data-route>New Year’s Eve ranking</a><button class="button" type="button" data-new-recipe>${icon("ph-plus")} Add Recipe</button></div>`;
@@ -2545,6 +2558,8 @@ function renderRecipes() {
       ${recipeCollection==="archive"?'<p class="diabetes-planner-note">Archived recipes and custom drafts cannot be selected in the reviewed planner. Drafts receive preliminary rankings, prices and suggested celebration tags. Open an original recipe for its seasoning cautions and a reviewed alternative.</p>':""}
       <div class="filter-row" role="group" aria-label="Reviewed recipe course">${[["all","All courses"],["main","Mains"],["pasta","Pasta"],["noodles","Noodles"],["soup","Soups"],["side","Sides"],["salad","Salads"],["appetizer","Appetizers"],["dessert","Desserts"],["beverage","Drinks"],["sauce","Sauces"]].map(([value,label]) => `<button class="chip ${recipeKind === value ? "active" : ""}" type="button" aria-pressed="${recipeKind === value}" data-recipe-kind="${value}">${label}</button>`).join("")}</div>
       ${recipeCollection === "archive" ? "" : `<div class="filter-row occasion-filters" role="group" aria-label="Celebration"><button class="chip ${recipeOccasion === "all" ? "active" : ""}" type="button" data-recipe-occasion="all" aria-pressed="${recipeOccasion === "all"}">All occasions</button>${OCCASIONS.map(o => { const count=state.recipes.filter(r=>occasionTagsFor(r).includes(o.key)&&(recipeCollection==="senior"||r.tags.includes(recipeCollection))).length;return `<button class="chip ${recipeOccasion===o.key?"active":""}" type="button" data-recipe-occasion="${o.key}" aria-pressed="${recipeOccasion===o.key}">${esc(o.label)} (${count})</button>`; }).join("")}</div>${recipeOccasion==="media-noche"?'<p class="muted">Plan your festive dinner earlier if late eating worsens reflux. Enjoy individual portions according to comfort.</p>':""}`}
+      <div class="filter-row" role="group" aria-label="Ingredient preference"><button class="chip ${recipeNoMilk?"active":""}" type="button" data-recipe-no-milk aria-pressed="${recipeNoMilk}">${NO_MILK_TAG}</button></div>
+      ${recipeNoMilk?'<p class="muted">Based on listed ingredients, including dairy and plant milk exclusions. Check packaged-food labels and cross-contact; not an allergy-safety guarantee.</p>':""}
       <p class="muted" aria-live="polite">${list.length} matching recipes</p></div>
     <div class="page-controls">
       <div class="filter-row">
@@ -2555,7 +2570,7 @@ function renderRecipes() {
     ${list.length ? `<div class="recipe-grid">${list.map((item) => `
       <article class="recipe-entry"><a class="recipe-card" href="${recipePath(item)}" data-route>
         ${recipeVisualMarkup(item, "recipe-card-visual")}
-        <div class="recipe-card-body">${recipeKind==="salad"&&saladAssessment(item)?`<span class="salad-card-rank">#${saladAssessment(item).rank} · Salad meal-selection rank</span>`:""}<h2>${esc(item.name)}</h2><div class="recipe-meta"><span>${MEAL_LABEL[item.cat]}</span><span>~${item.cal} kcal</span><span>${item.time} min</span>${reviewedRecipePrice(item)!==null?`<span class="recipe-card-price">${nyMoney(reviewedRecipePrice(item))} est./${item.intakeDraft?"recipe":"serving"}</span>`:""}</div>${(!isCuratedSeniorRecipe(item)?'<p class="muted">'+(item.intakeDraft?'Draft · '+esc(preliminaryRecipeAssessment(item).priority):'Archived')+' · not eligible for planner</p>':"" )}<div class="tags">${item.tags.filter(tag=>!OCCASIONS.some(o=>o.key===tag)).slice(0, 3).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}${occasionTagsMarkup(item)}</div></div>
+        <div class="recipe-card-body">${recipeKind==="salad"&&saladAssessment(item)?`<span class="salad-card-rank">#${saladAssessment(item).rank} · Salad meal-selection rank</span>`:""}<h2>${esc(item.name)}</h2><div class="recipe-meta"><span>${MEAL_LABEL[item.cat]}</span><span>~${item.cal} kcal</span><span>${item.time} min</span>${reviewedRecipePrice(item)!==null?`<span class="recipe-card-price">${nyMoney(reviewedRecipePrice(item))} est./${item.intakeDraft?"recipe":"serving"}</span>`:""}</div>${(!isCuratedSeniorRecipe(item)?'<p class="muted">'+(item.intakeDraft?'Draft · '+esc(preliminaryRecipeAssessment(item).priority):'Archived')+' · not eligible for planner</p>':"" )}<div class="tags">${visibleRecipeTags(item).filter(tag=>!OCCASIONS.some(o=>o.key===tag)).slice(0, 3).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}${occasionTagsMarkup(item)}</div></div>
       </a>${nearbyDining.renderMeal(item, { limit: 2 })}</article>`).join("")}</div>` : `<div class="surface empty-state">${icon("ph-bowl-food")}No recipes match those filters.</div>`}`;
 }
 
@@ -2580,13 +2595,14 @@ function renderRecipeDetail(item) {
     : "";
   return `
     <nav class="detail-breadcrumbs" aria-label="Breadcrumb"><a href="/recipes" data-route>Recipes</a>${icon("ph-caret-right")}<span>${esc(item.name)}</span></nav>
-    <div class="detail-title"><div><h1>${esc(item.name)}</h1><p>${MEAL_LABEL[item.cat]} · ${item.cal} kcal · ${item.time} min</p><div class="tags">${item.tags.filter(tag=>!OCCASIONS.some(o=>o.key===tag)).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("") + occasionTagsMarkup(item)}</div></div><div><button class="button secondary" type="button" data-edit-recipe="${item.id}">${icon("ph-pencil-simple")} Edit recipe</button></div></div>
+    <div class="detail-title"><div><h1>${esc(item.name)}</h1><p>${MEAL_LABEL[item.cat]} · ${item.cal} kcal · ${item.time} min</p><div class="tags">${visibleRecipeTags(item).filter(tag=>!OCCASIONS.some(o=>o.key===tag)).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("") + occasionTagsMarkup(item)}</div></div><div><button class="button secondary" type="button" data-edit-recipe="${item.id}">${icon("ph-pencil-simple")} Edit recipe</button></div></div>
     <div class="detail-grid">
       ${sourceNote}
       ${renderRecipeHealthNote(item)}
       ${recipeSeasoningMarkup(item)}
       ${mealRankingDetailMarkup(item)}
       ${saladAssessment(item)?`<section class="surface detail-section salad-detail-rank" style="grid-column:1/-1"><h2>Salad ranking · #${saladAssessment(item).rank}</h2><p><strong>Why it ranks here:</strong> ${esc(saladAssessment(item).benefits)}</p><p><strong>Consider:</strong> ${esc(saladAssessment(item).cautions)}</p><a href="/salad-ranking" data-route>Compare all salads</a></section>`:""}
+      ${hasNoMilkIngredient(item)?'<p class="muted" style="grid-column:1/-1">No Milk Ingredient means no declared dairy or plant-milk ingredient was detected. Check packaged-food labels and cross-contact.</p>':""}
       ${recipePreferenceAlternatives(item)}
       <section class="surface detail-section"><h2>Ingredients</h2>${estimate!==null?`<div class="ny-dish-price"><strong>${nyMoney(estimate)}</strong><span>est. ingredient cost ${item.intakeDraft?"for listed quantities":"per recipe serving"}</span></div><p class="ny-small">Metro Manila, ${PRICE_DATE}. Reference and modeled rates, not checkout quotes. <a href="/new-years-eve#ny-budget" data-route>Pricing method &amp; sources</a>.</p>`:""}${item.ingredients.map((ingredient) => `<div class="ingredient-row"><span>${esc(ingredient.name)}</span><span class="recipe-ingredient-amount"><strong>${ingredient.qty} ${esc(ingredient.unit)}</strong>${estimate!==null?`<small>${nyMoney(priceIngredient(ingredient))} est.</small>`:""}</span></div>`).join("") || '<div class="empty-state">No ingredients listed.</div>'}</section>
       <aside class="surface detail-section"><h2>Meal overview</h2>${recipeVisualMarkup(item, "recipe-detail-visual")}${automaticDishImageMarkup(item)}${nearbyDining.renderMeal(item, { limit: 6 })}<div class="grocery-bridge" style="grid-template-columns:1fr"><a href="/grocery" data-route>${icon("ph-basket")}<div><strong>Check your grocery list</strong><span>See what you already have and what to buy</span></div>${icon("ph-caret-right")}</a></div></aside>
@@ -3507,7 +3523,11 @@ function wire(route) {
     recipeCat = "all";
     render();
   }));
-  $$('[data-recipe-occasion]').forEach((button) => button.addEventListener("click", () => {
+  $("[data-recipe-no-milk]")?.addEventListener("click", () => {
+    recipeNoMilk = !recipeNoMilk;
+    render();
+  });
+  $('[data-recipe-occasion]').forEach((button) => button.addEventListener("click", () => {
     recipeOccasion = button.dataset.recipeOccasion;
     if (recipeOccasion !== "all" && recipeCollection === "archive") recipeCollection = "senior";
     render();
