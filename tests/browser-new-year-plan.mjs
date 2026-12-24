@@ -37,6 +37,13 @@ try {
     assert.equal(await page.locator('[data-ny-ranked-recipe]').count(),38);
     assert.ok((await page.locator('[data-ny-ranked-recipe]').allTextContents()).every(t=>!/\bchicken\b/i.test(t)));
     assert.equal(await page.locator('.ny-restaurant').count(),5);
+    const amount=async key=>Number(await page.locator('[data-ny-budget="'+key+'"]').getAttribute('data-ny-amount'));
+    const initial=await amount('whole');assert.ok(initial>0);
+    assert.ok(Math.abs(initial-(await amount('daytime'))-(await amount('dinner')))<0.000001);
+    assert.ok(Math.abs(initial-(await amount('required')))<0.000001);
+    assert.ok(Math.abs(initial-(await page.locator('[data-ny-dish-cost]').evaluateAll(els=>els.reduce((v,e)=>v+Number(e.dataset.nyDishCost),0))))<0.000001);
+    assert.ok((await amount('basket'))>=(await amount('missing')));
+    const initialRestaurant=Number(await page.locator('[data-ny-restaurant-cost]').first().getAttribute('data-ny-restaurant-cost'));
     assert.equal(await page.locator('.ny-shop-item .ingredient-thumb-unavailable').count(),0);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal overflow '+width);
     const planBefore=await page.evaluate(()=>JSON.parse(localStorage.getItem('nourishplan.v2')).plan);
@@ -45,6 +52,8 @@ try {
     assert.ok(await page.locator('[data-ny-recipe-detail="main"]').getByText('boneless cod fillet').count());
     await page.locator('[data-ny-guests]').fill('8');await page.locator('[data-ny-guests]').press('Tab');
     assert.equal(await page.locator('[data-ny-batch="main"]').inputValue(),'8');
+    assert.ok(Math.abs((await amount('whole'))-initial*2)<0.000001);
+    assert.equal(Number(await page.locator('[data-ny-restaurant-cost]').first().getAttribute('data-ny-restaurant-cost')),initialRestaurant*2);
     assert.ok(await page.locator('[data-ny-recipe-detail="main"]').getByText('1,200 g',{exact:true}).count());
     await page.locator('[data-ny-vegetarian]').check();
     assert.equal(await page.locator('[data-ny-choice="main"]').inputValue(),'Mild Herb-Roasted Tofu Steaks');
@@ -53,7 +62,7 @@ try {
     assert.equal(await page.locator('[data-ny-choice="dessert"]').inputValue(),'Simple Taho with Banana');
     const menu=await page.locator('[data-ny-recipe]').evaluateAll(els=>els.map(x=>x.dataset.nyRecipe));
     assert.ok(menu.every(x=>!(/milk|yogurt|chicken/i.test(x))));
-    await page.locator('[data-ny-scope]').selectOption('dinner');assert.ok(await page.locator('[data-ny-count]').innerText());
+    await page.locator('[data-ny-scope]').selectOption('dinner');assert.ok(Math.abs((await amount('required'))-(await amount('dinner')))<0.000001);assert.ok(await page.locator('[data-ny-count]').innerText());
     await page.locator('[data-ny-check]').first().check();assert.match(await page.locator('[data-ny-count]').innerText(),/^1 of/);
     await page.reload();await page.locator('[data-ny-check]').first().waitFor();
     assert.equal(await page.locator('[data-ny-guests]').inputValue(),'8');
@@ -63,6 +72,9 @@ try {
     assert.equal(await page.locator('[data-ny-ranked-recipe]').count(),38);
     await page.locator('[data-ny-ranking-course]').selectOption('beverage');
     assert.equal(await page.locator('[data-ny-ranked-recipe]').count(),2);
+    await page.locator('[data-ny-ranking-course]').selectOption('salad');
+    assert.equal(await page.locator('[data-ny-ranked-recipe]').count(),1);
+    assert.match(await page.locator('[data-ny-ranked-recipe]').innerText(),/Papaya Pear Yogurt Salad/);
     await page.locator('[data-ny-ranking-course]').selectOption('all');
     await page.locator('[data-ny-swap="dessert"]').click();
     assert.equal(await page.locator('[data-ny-choice="dessert"]').inputValue(),'Simple Taho with Banana');
@@ -70,6 +82,13 @@ try {
     assert.deepEqual(errors,[]);
     await page.locator('[data-ny-reset]').click();await page.evaluate(()=>scrollTo(0,0));
     if(width===390||width===1280)await page.screenshot({path:'/tmp/new-year-'+width+'.png'});
+    await page.goto(origin+'/recipes');await page.locator('[data-recipe-kind="salad"]').click();
+    assert.equal(await page.locator('.recipe-entry').count(),1);
+    assert.match(await page.locator('.recipe-entry').first().innerText(),/Papaya Pear Yogurt Salad/);
+    assert.ok((await page.locator('.recipe-entry .tag').allTextContents()).includes('salad'));
+    await page.locator('[data-recipe-collection="archive"]').click();
+    await page.locator('[data-recipe-kind="salad"]').click();
+    assert.ok(await page.locator('.recipe-entry').count()>=2);
     console.log('PASS '+width+'px: route, illustrations, ranking, recipe scaling, preference modes, shopping scope/checks, persistence, alternative and unchanged weekly calendar');
     await context.close();
   }

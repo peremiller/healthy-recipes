@@ -10,7 +10,8 @@ import { PREFERENCE_RULES, preferenceAlternativeFor, hasMilkIngredient, hasArroz
 import { createNearbyDining } from "./lib/nearby-dining.mjs";
 import { resolveRecipeVisual, recipeVisualSignature } from "./lib/recipe-photos.mjs";
 import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, ALL_SENIOR_RECIPES, SENIOR_GUIDANCE, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations } from "./lib/senior-recipes.mjs";
-import { newYearSettings, newYearMenu, newYearGroceries, GROCERY_GROUPS, NEW_YEAR_RESTAURANTS, rankNewYearRecipes } from "./lib/new-year-plan.mjs";
+import { newYearSettings, newYearMenu, GROCERY_GROUPS, NEW_YEAR_RESTAURANTS, rankNewYearRecipes } from "./lib/new-year-plan.mjs";
+import { PRICE_DATE, PRICE_SOURCES, priceRecipe, newYearBudget, restaurantEstimate } from "./lib/new-year-prices.mjs";
 import { OCCASIONS, occasionTagsFor, refreshOccasionTags, occasionLabel } from "./lib/festive-occasions.mjs";
 import { NUTRITION_REFERENCE, REFERENCE_NOTE } from "./lib/nutrition-reference.mjs";
 import { IMPORTED_RECIPE_DEFINITIONS } from "./lib/imported-recipes.mjs";
@@ -898,7 +899,7 @@ function normalize(data) {
     }
   });
   const deduped = dedupeRecipes(normalized.recipes);
-  normalized.recipes = deduped.recipes.map(refreshOccasionTags);
+  normalized.recipes = deduped.recipes.map(refreshRecipeTags);
   Object.values(normalized.plan).forEach((dayPlan) => {
     if (!dayPlan || typeof dayPlan !== "object") return;
     MEALS.forEach((meal) => {
@@ -2155,6 +2156,12 @@ function renderRecipeHealthNote(item) {
     <p><a href="${SENIOR_GUIDANCE.reflux}" target="_blank" rel="noopener noreferrer">Reflux guidance</a> · <a href="${SENIOR_GUIDANCE.foodSafety}" target="_blank" rel="noopener noreferrer">Food safety</a></p></section>`;
 }
 
+function refreshRecipeTags(item) {
+  refreshOccasionTags(item);
+  const salad = /\bsalads?\b/i.test(item.name) || item.tags.some(t=>/^salads?$/i.test(t));
+  item.tags = [...new Set([...(salad?["salad"]:[]),...item.tags.filter(t=>!/^salads?$/i.test(t))])];
+  return item;
+}
 function occasionTagsMarkup(item) {
   return occasionTagsFor(item).map(tag=>`<span class="tag occasion-tag" data-occasion-tag="${tag}">${esc(occasionLabel(tag))}</span>`).join("");
 }
@@ -2163,7 +2170,7 @@ function renderRecipes() {
   const list = state.recipes.filter((item) => {
     const matchesCategory = recipeCat === "all" || item.cat === recipeCat;
     const haystack = [item.name, ...(item.aliases || []), ...item.tags, ...occasionTagsFor(item).map(occasionLabel), ...item.ingredients.map((ingredient) => ingredient.name)].join(" ").toLowerCase();
-    return matchesCategory && (recipeCollection === "archive" ? !isCuratedSeniorRecipe(item) : isCuratedSeniorRecipe(item) && (recipeCollection === "senior" || item.tags.includes(recipeCollection))) && (recipeKind === "all" || (isCuratedSeniorRecipe(item) && item.tags.includes(recipeKind))) && (recipeOccasion === "all" || occasionTagsFor(item).includes(recipeOccasion)) && (!query || haystack.includes(query));
+    return matchesCategory && (recipeCollection === "archive" ? !isCuratedSeniorRecipe(item) : isCuratedSeniorRecipe(item) && (recipeCollection === "senior" || item.tags.includes(recipeCollection))) && (recipeKind === "all" || (recipeKind === "salad" ? item.tags.includes("salad") : isCuratedSeniorRecipe(item) && item.tags.includes(recipeKind))) && (recipeOccasion === "all" || occasionTagsFor(item).includes(recipeOccasion)) && (!query || haystack.includes(query));
   });
   const actions = `<div class="new-year-planner-actions"><a class="button secondary" href="/new-years-eve#ny-ranking" data-route>New Year’s Eve ranking</a><button class="button" type="button" data-new-recipe>${icon("ph-plus")} Add Recipe</button></div>`;
   return `
@@ -2171,7 +2178,7 @@ function renderRecipes() {
     ${nutritionGuidanceMarkup()}
     <div class="page-controls recipe-collection-controls"><div class="filter-row" role="group" aria-label="Recipe collection">${[["senior","Reviewed reflux-conscious"],["vegetarian","Vegetarian"],["fish","Fish"],["chicken","Chicken"],["archive","Archived · not for planner"]].map(([value,label]) => { const count=state.recipes.filter(r=>value==="archive"?!isCuratedSeniorRecipe(r):isCuratedSeniorRecipe(r)&&(value==="senior"||r.tags.includes(value))).length;return `<button class="chip ${recipeCollection===value?"active":""}" type="button" aria-pressed="${recipeCollection===value}" data-recipe-collection="${value}">${label} (${count})</button>`; }).join("")}</div>
       ${recipeCollection==="archive"?'<p class="diabetes-planner-note">Archived for reference only. These recipes are not reviewed for senior reflux needs and cannot be planned. Some contain common reflux triggers.</p>':""}
-      <div class="filter-row" role="group" aria-label="Reviewed recipe course">${[["all","All courses"],["main","Mains"],["pasta","Pasta"],["noodles","Noodles"],["soup","Soups"],["side","Sides"],["appetizer","Appetizers"],["dessert","Desserts"],["beverage","Drinks"],["sauce","Sauces"]].map(([value,label]) => `<button class="chip ${recipeKind === value ? "active" : ""}" type="button" aria-pressed="${recipeKind === value}" data-recipe-kind="${value}">${label}</button>`).join("")}</div>
+      <div class="filter-row" role="group" aria-label="Reviewed recipe course">${[["all","All courses"],["main","Mains"],["pasta","Pasta"],["noodles","Noodles"],["soup","Soups"],["side","Sides"],["salad","Salads"],["appetizer","Appetizers"],["dessert","Desserts"],["beverage","Drinks"],["sauce","Sauces"]].map(([value,label]) => `<button class="chip ${recipeKind === value ? "active" : ""}" type="button" aria-pressed="${recipeKind === value}" data-recipe-kind="${value}">${label}</button>`).join("")}</div>
       ${recipeCollection === "archive" ? "" : `<div class="filter-row occasion-filters" role="group" aria-label="Celebration"><button class="chip ${recipeOccasion === "all" ? "active" : ""}" type="button" data-recipe-occasion="all" aria-pressed="${recipeOccasion === "all"}">All occasions</button>${OCCASIONS.map(o => { const count=state.recipes.filter(r=>occasionTagsFor(r).includes(o.key)&&(recipeCollection==="senior"||r.tags.includes(recipeCollection))).length;return `<button class="chip ${recipeOccasion===o.key?"active":""}" type="button" data-recipe-occasion="${o.key}" aria-pressed="${recipeOccasion===o.key}">${esc(o.label)} (${count})</button>`; }).join("")}</div>${recipeOccasion==="media-noche"?'<p class="muted">Plan your festive dinner earlier if late eating worsens reflux. Enjoy individual portions according to comfort.</p>':""}`}
       <p class="muted" aria-live="polite">${list.length} matching recipes</p></div>
     <div class="page-controls">
@@ -2262,19 +2269,22 @@ function grocerySectionContent(section, content) {
   return `<div class="grocery-section-content" id="grocery-${section}-content" ${grocerySections[section] ? "" : "hidden"}>${content}</div>`;
 }
 
+const nyMoney=n=>n===null||!Number.isFinite(n)?"Not priced":new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP",minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
+const nyRange=(a,b)=>a===b?nyMoney(a):nyMoney(a)+"–"+nyMoney(b);
 const nyQty=n=>new Intl.NumberFormat("en-PH",{maximumFractionDigits:2}).format(n);
 function renderNewYearDish(slot){
  const r=slot.recipe;
  if(!r)return `<article class="surface ny-dish"><h3>${esc(slot.label)}</h3><p>No eligible reviewed recipe is available in this category. Change menu preferences or restore the catalog recipe.</p></article>`;
- const milk=hasMilkIngredient(r), caldo=hasArrozCaldo(r);
+ const milk=hasMilkIngredient(r), caldo=hasArrozCaldo(r), perServing=priceRecipe(r), batch=perServing===null?null:perServing*slot.servings;
  const alternative=slot.options.find(x=>x.name!==r.name&&!hasMilkIngredient(x)&&!hasArrozCaldo(x));
  const selectOptions=slot.options.map(x=>`<option value="${esc(x.name)}" ${x.name===r.name?"selected":""}>${esc(x.name)}${!hasMilkIngredient(x)?" · no declared milk":""}</option>`).join("");
  const ingredientRows=r.ingredients.map(i=>`<li><strong>${nyQty(i.qty*slot.servings)} ${esc(i.unit)}</strong><span>${esc(i.name)}</span></li>`).join("");
- return `<article class="surface ny-dish" data-ny-slot="${esc(slot.id)}" data-ny-recipe="${esc(r.name)}">
+ return `<article class="surface ny-dish" data-ny-slot="${esc(slot.id)}" data-ny-recipe="${esc(r.name)}" data-ny-dish-cost="${batch??""}">
    <a class="ny-dish-image" href="${recipePath(r)}" data-route aria-label="Open recipe for ${esc(r.name)}">${recipeVisualMarkup(r,"ny-recipe-visual")}</a>
    <div class="ny-dish-body">
      <div class="ny-dish-course"><span>${esc(slot.label)}</span><span>${r.tags.includes("fish")?"Fish":"Vegetarian"}</span></div>
      <h3>${esc(r.name)}</h3><p class="ny-meta">${r.time} min · ~${r.cal} kcal per original recipe serving</p>
+     <div class="ny-dish-price"><strong>${nyMoney(batch)}</strong><span>estimated batch · ${nyMoney(perServing)} / recipe serving</span></div>
      <div class="ny-dish-controls">
        <label>Choose dish <select data-ny-choice="${esc(slot.id)}" aria-label="Choose ${esc(slot.label.toLowerCase())}">${selectOptions}</select></label>
        <label>Recipe servings to prepare <input type="number" min="1" max="40" step="1" value="${slot.servings}" data-ny-batch="${esc(slot.id)}" aria-label="${esc(slot.label)} servings to prepare"></label>
@@ -2290,47 +2300,64 @@ function renderNewYearDish(slot){
  </article>`;
 }
 function renderNewYearGroceries(menu){
- const items=newYearGroceries(menu,newYearPrefs), stock=inventoryByKey();
+ const stock=inventoryByKey(), budget=newYearBudget(menu,{scope:newYearPrefs.scope,onHand:i=>stock[keyOf(i.name,i.unit)]||0}), items=budget.items;
  const checkedCount=items.filter(i=>newYearPrefs.checked.includes(i.key)).length;
  return `<section id="ny-groceries" class="ny-section surface ny-shop">
    <div class="ny-section-head"><div><h2>Celebration grocery list</h2><p>Quantities come only from the selected dishes and batches. Cooked grain and legume amounts are prepared quantities, not dry weights.</p></div><label>Shopping scope <select data-ny-scope aria-label="Grocery shopping scope"><option value="day" ${newYearPrefs.scope==="day"?"selected":""}>Whole day + dinner</option><option value="dinner" ${newYearPrefs.scope==="dinner"?"selected":""}>Festive dinner only</option></select></label></div>
+   <div class="ny-budget-grid ny-grocery-budget">
+     ${nyBudgetMetric("Ingredient value",budget.required,"All quantities required", "required")}
+     ${nyBudgetMetric("Still needed",budget.missing,"After matching on-hand inventory","missing")}
+     ${nyBudgetMetric("Estimated checkout",budget.basket,"Includes modeled package rounding","basket")}
+   </div><p class="ny-small">Prices are PHP estimates. Matching inventory is deducted by ingredient and unit; checked items do not automatically change stock. Package sizes and cooked-to-dry conversions are modeled; actual checkout may vary.</p>
+   <details class="ny-ranking-method ny-pack-detail"><summary>Shopping quantity and pack estimate</summary><ul>${budget.purchases.map(g=>`<li>${esc(g.name)}: ${nyQty(g.quantity)} ${esc(g.base)} needed · ~${nyQty(g.buy)} ${esc(g.base)} to purchase · ${nyMoney(g.cost)}</li>`).join("")||"<li>No additional purchases needed.</li>"}</ul></details>
    <div class="ny-shop-summary"><strong data-ny-count role="status" aria-live="polite">${checkedCount} of ${items.length} items checked</strong><button type="button" class="button secondary small" data-ny-clear-checks>Clear checks</button></div>
-   <div class="ny-shop-grid">${GROCERY_GROUPS.map(group=>{const entries=items.filter(i=>i.category===group);return entries.length?`<div class="ny-shop-group"><h3>${esc(group)}</h3>${entries.map(i=>{
-     const have=stock[keyOf(i.name,i.unit)]||0, need=Math.max(0,i.qty-have);
+   <div class="ny-shop-grid">${GROCERY_GROUPS.map(group=>{const entries=items.filter(i=>i.category===group);return entries.length?`<div class="ny-shop-group"><h3>${esc(group)} <small>· ${nyMoney(entries.every(i=>i.cost!==null)?entries.reduce((sum,i)=>sum+i.cost,0):null)}</small></h3>${entries.map(i=>{
+     const {have,need}=i;
      const example=brandExample(i.name);
-     return `<div class="ny-shop-item"><label class="ny-shop-check"><input type="checkbox" data-ny-check="${esc(i.key)}" ${newYearPrefs.checked.includes(i.key)?"checked":""} aria-label="Check ${esc(i.name)} ${esc(i.unit)}"><span class="ny-shop-img">${ingredientImageMarkup(i.name)}</span><span class="ny-shop-name"><strong>${esc(i.name)}</strong><span>${nyQty(i.qty)} ${esc(i.unit)} required${have>0?` · ${nyQty(have)} on hand · ${nyQty(need)} to buy`:""}</span>${example?`<small>Example: ${esc(example[0])}</small>`:""}</span></label>${example?`<a class="ny-brand-link" href="${esc(example[1])}" target="_blank" rel="noopener noreferrer">Label ↗</a>`:""}</div>`;
+     return `<div class="ny-shop-item"><label class="ny-shop-check"><input type="checkbox" data-ny-check="${esc(i.key)}" ${newYearPrefs.checked.includes(i.key)?"checked":""} aria-label="Check ${esc(i.name)} ${esc(i.unit)}"><span class="ny-shop-img">${ingredientImageMarkup(i.name)}</span><span class="ny-shop-name"><strong>${esc(i.name)}</strong><span>${nyQty(i.qty)} ${esc(i.unit)} required${have>0?` · ${nyQty(have)} on hand · ${nyQty(need)} to buy`:""}</span>${example?`<small>Example: ${esc(example[0])}</small>`:""}<small>${nyMoney(i.unitPrice)} / ${i.unitQty===100?"100 ":""}${esc(i.unit)} · ${i.source==="estimate"?"modeled rate":"reference-based rate"}</small></span></label><span class="ny-line-cost"><strong>${nyMoney(i.cost)}</strong>${have>0?`<small>${nyMoney(i.remaining)} to buy</small>`:""}</span>${example?`<a class="ny-brand-link" href="${esc(example[1])}" target="_blank" rel="noopener noreferrer">Label ↗</a>`:""}</div>`;
    }).join("")}</div>`:"";}).join("")}</div>
    <div class="ny-label-warning"><strong>Check packaged ingredients.</strong> Use only vegetable broth and verify that noodles, wrappers, bread, seasonings and premade products contain no chicken stock, fat, meat or flavoring. Confirm milk ingredients and cross-contact if applicable. Choose plain, lower-sodium options. <a href="/grocery-guide" data-route>Full healthy grocery guide</a> · <a href="/stores" data-route>Find grocery stores</a></div>
  </section>`;
 }
 function renderNewYearRanking(){
  const all=rankNewYearRecipes(state.recipes,{vegetarian:newYearPrefs.vegetarian,milkFree:newYearPrefs.milkFree});
- const courses=[...new Set(all.map(x=>x.course))];
- const ranked=newYearRankingCourse==="all"?all:all.filter(x=>x.course===newYearRankingCourse);
+ const courses=[...new Set([...all.map(x=>x.course),...(all.some(x=>x.recipe.tags.includes("salad"))?["salad"]:[])])];
+ const ranked=newYearRankingCourse==="all"?all:all.filter(x=>newYearRankingCourse==="salad"?x.recipe.tags.includes("salad"):x.course===newYearRankingCourse);
  return `<section class="surface ny-section ny-ranking" id="ny-ranking">
  <div class="ny-section-head"><div><h2>New Year’s Eve recipe ranking</h2><p>${all.length} eligible tagged recipes · ties share a rank. A planning-priority score, not a measure of health, weight loss or individual reflux safety.</p></div><label>Filter course <select data-ny-ranking-course aria-label="Filter recipe ranking by course"><option value="all">All courses</option>${courses.map(c=>`<option value="${esc(c)}" ${newYearRankingCourse===c?"selected":""}>${esc(c.charAt(0).toUpperCase()+c.slice(1))}</option>`).join("")}</select></label></div>
  <details class="ny-ranking-method"><summary>How the ranking is calculated (9 possible points)</summary><p>Substantial course +3; listed protein ingredient +2; produce +1; no declared milk ingredients +1 (your preference); no flagged ingredient cautions +1; gentle cooking method +1. Tied scores share rank; names sort alphabetically. Drinks, sauces and desserts are complementary, not inferior or unhealthy because of their course. Check personal reflux tolerance.</p></details>
- <div class="ny-rank-list">${ranked.map(x=>`<article class="ny-rank-row" data-ny-rank="${x.rank}" data-ny-ranked-recipe="${esc(x.recipe.name)}"><span class="ny-rank-num">#${x.rank}</span><a href="${recipePath(x.recipe)}" data-route class="ny-rank-img" aria-label="Open ${esc(x.recipe.name)}">${recipeVisualMarkup(x.recipe,"",{mini:true})}</a><div class="ny-rank-copy"><a href="${recipePath(x.recipe)}" data-route><strong>${esc(x.recipe.name)}</strong></a><small>${esc(x.course)} · ${x.recipe.tags.includes("fish")?"fish":"vegetarian"} · ${esc(x.reasons.join(" · "))}</small>${x.cautions.length?`<small class="ny-rank-caution">${esc(x.cautions.join("; "))} · check personal tolerance</small>`:""}</div><span class="ny-score" aria-label="${x.score} out of 9 planning points">${x.score}<small>/9</small></span></article>`).join("")||'<p>No tagged recipes match the current filters.</p>'}</div>
+ <div class="ny-rank-list">${ranked.map(x=>`<article class="ny-rank-row" data-ny-rank="${x.rank}" data-ny-ranked-recipe="${esc(x.recipe.name)}"><span class="ny-rank-num">#${x.rank}</span><a href="${recipePath(x.recipe)}" data-route class="ny-rank-img" aria-label="Open ${esc(x.recipe.name)}">${recipeVisualMarkup(x.recipe,"",{mini:true})}</a><div class="ny-rank-copy"><a href="${recipePath(x.recipe)}" data-route><strong>${esc(x.recipe.name)}</strong></a><small>${esc(x.course)}${x.recipe.tags.includes("salad")?" · salad":""} · ${x.recipe.tags.includes("fish")?"fish":"vegetarian"} · ${nyMoney(priceRecipe(x.recipe))} / recipe serving · ${esc(x.reasons.join(" · "))}</small>${x.cautions.length?`<small class="ny-rank-caution">${esc(x.cautions.join("; "))} · check personal tolerance</small>`:""}</div><span class="ny-score" aria-label="${x.score} out of 9 planning points">${x.score}<small>/9</small></span></article>`).join("")||'<p>No tagged recipes match the current filters.</p>'}</div>
  </section>`;
 }
 function renderNewYearRestaurants(){
  const places=NEW_YEAR_RESTAURANTS.filter(p=>!newYearPrefs.vegetarian||p.diet==="vegetarian");
- return `<section class="surface ny-section" id="ny-restaurants"><div class="ny-section-head"><div><h2>Restaurant &amp; takeout options</h2><p>Source-linked menu leads in Alabang, Makati and BGC. These are not confirmed copies of the home recipes or individually reflux-safe meals.</p></div></div>
+ return `<section class="surface ny-section" id="ny-restaurants"><div class="ny-section-head"><div><h2>Restaurant &amp; takeout options</h2><p>Metro Manila estimates for ${newYearPrefs.guests} guest${newYearPrefs.guests===1?"":"s"}. Choose one venue; prices are alternatives, not additive. These are not confirmed copies of the home recipes or individually reflux-safe meals.</p></div></div>
  <div class="ny-label-warning"><strong>Before booking or placing an order:</strong> ask the kitchen to confirm zero chicken ingredients (including stock, fat, seasoning and sauces), fully cooked fish or plain plant protein, soft vegetables and personal trigger exclusions. ${newYearPrefs.milkFree?"Also confirm no animal or plant milk, milk-derived ingredients or cross-contact. ":""}Holiday schedules and modifications have not been verified; only order if staff can accommodate.</div>
- <div class="ny-restaurant-grid">${places.map(p=>`<article class="ny-restaurant"><span class="ny-restaurant-type">${esc(p.type)}</span><h3>${esc(p.name)}</h3><p class="ny-small">${esc(p.area)}</p><h4>${esc(p.dish)}</h4><p>${esc(p.note)}</p><div><a href="${esc(p.menu)}" target="_blank" rel="noopener noreferrer">Menu evidence ↗</a><a href="${esc(p.source)}" target="_blank" rel="noopener noreferrer">Branch / contact ↗</a><a href="https://www.google.com/maps/search/?${esc(new URLSearchParams({api:"1",query:p.name+" "+p.area}).toString())}" target="_blank" rel="noopener noreferrer">Maps ↗</a></div></article>`).join("")}</div>
- <p class="ny-small">Sources checked December 24, 2026. <a href="https://www.google.com/maps/search/?api=1&amp;query=vegetarian+restaurants+Las+Pinas+Alabang" target="_blank" rel="noopener noreferrer">Explore more vegetarian restaurants around Las Piñas and Alabang ↗</a></p></section>`;
+ <div class="ny-restaurant-grid">${places.map(p=>{const cost=restaurantEstimate(p.name,newYearPrefs.guests);return `<article class="ny-restaurant"><span class="ny-restaurant-type">${esc(p.type)}</span><h3>${esc(p.name)}</h3><p class="ny-small">${esc(p.area)}</p><h4>${esc(p.dish)}</h4><div class="ny-restaurant-price" data-ny-restaurant-cost="${cost.groupLow}"><strong>${nyRange(cost.groupLow,cost.groupHigh)}</strong><span>one listed main per guest · ${nyRange(cost.low,cost.high)} each</span><strong>${nyRange(cost.mealLow,cost.mealHigh)}</strong><span>group budget with optional extras (modeled +₱150–₱300/person)</span><small>${esc(cost.note)} <a href="${esc(cost.url)}" target="_blank" rel="noopener noreferrer">Price reference ↗</a></small></div><p>${esc(p.note)}</p><div><a href="${esc(p.menu)}" target="_blank" rel="noopener noreferrer">Menu evidence ↗</a><a href="${esc(p.source)}" target="_blank" rel="noopener noreferrer">Branch / contact ↗</a><a href="https://www.google.com/maps/search/?${esc(new URLSearchParams({api:"1",query:p.name+" "+p.area}).toString())}" target="_blank" rel="noopener noreferrer">Maps ↗</a></div></article>`;}).join("")}</div>
+ <p class="ny-small">Price references checked ${PRICE_DATE}. No confirmed New Year’s Eve quotes, service charges, delivery, travel or holiday surcharges included. Optional extras are budget allowances, not menu items or recommended additions. Restaurant estimates cover dinner mains only (plus optional extras), not the home-cooked whole-day or seven-course plan.  <a href="https://www.google.com/maps/search/?api=1&amp;query=vegetarian+restaurants+Las+Pinas+Alabang" target="_blank" rel="noopener noreferrer">Explore more vegetarian restaurants around Las Piñas and Alabang ↗</a></p></section>`;
+}
+function nyBudgetMetric(title,n,note,key){
+ return `<div class="ny-budget-metric" data-ny-budget="${key}" data-ny-amount="${n??""}"><span>${title}</span><strong>${nyMoney(n)}</strong><small>${note}</small></div>`;
+}
+function renderNewYearBudget(menu){
+ const all=newYearBudget(menu), dinner=newYearBudget(menu,{scope:"dinner"}), day=all.complete&&dinner.complete?all.required-dinner.required:null;
+ return `<section id="ny-budget" class="surface ny-section ny-budget"><div class="ny-section-head"><div><h2>Estimated celebration budget</h2><p>Metro Manila · Philippine pesos · price baseline ${PRICE_DATE} · ${newYearPrefs.guests} guest${newYearPrefs.guests===1?"":"s"}</p></div></div>
+ <div class="ny-budget-grid">${nyBudgetMetric("Daytime meals",day,"Breakfast, lunch and snack","daytime")}${nyBudgetMetric("Festive dinner",dinner.required,"Seven selected courses","dinner")}${nyBudgetMetric("Whole day",all.required,"All recipe ingredients","whole")}${nyBudgetMetric("Whole day / guest",all.required===null?null:all.required/newYearPrefs.guests,"Group total divided by guests","per-guest")}</div>
+ <p class="ny-small">Ingredient value is the food used, not the checkout cost; see <a href="#ny-groceries">shopping estimates</a> for pantry deductions and assumed pack sizes. Guest count, recipe selections and cooking batches update totals. Prices exclude transport, utilities and delivery. No holiday supplier quotes are guaranteed.</p>
+ <details class="ny-ranking-method ny-price-sources"><summary>Pricing method and references</summary><p>Rates combine public market and retailer references with explicitly modeled assumptions. Retail listings may be historical or out of stock; fillet prices may differ by cut. All volume and piece-to-weight conversions, dry equivalents of cooked grains and legumes, and pack increments are approximate. Rates are not live, available-stock confirmations or product endorsements. Raw produce prices may also vary with trimming and quality. Amounts are rounded only for display.</p><ul>${Object.values(PRICE_SOURCES).map(r=>`<li>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.label)} ↗</a>`:esc(r.label)}</li>`).join("")}</ul></details></section>`;
 }
 function renderNewYearPlan(){
  const menu=newYearMenu(state.recipes,newYearPrefs);
  const main=menu.find(x=>x.id==="main")?.recipe, dessert=menu.find(x=>x.id==="dessert")?.recipe;
  return `<div class="ny-page">
    <header class="ny-hero"><div class="ny-hero-copy"><p class="ny-date">DECEMBER 31 · MEDIA NOCHE</p><h1>New Year’s Eve feast</h1><p>A festive Filipino-inspired menu with fish and vegetarian dishes. No chicken ingredients in any home recipe.</p><div class="ny-hero-actions"><a class="button ny-primary" href="#ny-dinner">Explore dinner</a><button class="button ny-print" type="button" data-ny-print>${icon("ph-printer")} Print plan</button></div></div><div class="ny-hero-images">${main?recipeVisualMarkup(main,"ny-hero-main"):""}${dessert?recipeVisualMarkup(dessert,"ny-hero-dessert"):""}</div></header>
-   <nav class="ny-jump" aria-label="Celebration sections"><a href="#ny-day">Daytime meals</a><a href="#ny-dinner">Festive dinner</a><a href="#ny-groceries">Grocery list</a><a href="#ny-ranking">Recipe ranking</a><a href="#ny-restaurants">Restaurants</a></nav>
+   <nav class="ny-jump" aria-label="Celebration sections"><a href="#ny-budget">Budget</a><a href="#ny-day">Daytime meals</a><a href="#ny-dinner">Festive dinner</a><a href="#ny-groceries">Grocery list</a><a href="#ny-ranking">Recipe ranking</a><a href="#ny-restaurants">Restaurants</a></nav>
    <section class="surface ny-preferences" aria-label="Celebration plan settings">
      <div><h2>Plan your table</h2><p>Guest count scales cooking batches. Shared courses start as smaller batches; change any dish’s serving count to suit your group. No change to your weekly planner.</p></div>
      <div class="ny-preferences-controls"><label>Guests <input type="number" min="1" max="20" step="1" value="${newYearPrefs.guests}" data-ny-guests aria-label="Number of guests"></label><label class="ny-toggle"><input type="checkbox" data-ny-vegetarian ${newYearPrefs.vegetarian?"checked":""}> Vegetarian only</label><label class="ny-toggle"><input type="checkbox" data-ny-milk-free ${newYearPrefs.milkFree?"checked":""}> No declared milk ingredients</label><button type="button" class="button secondary small" data-ny-reset>Reset feast</button></div>
    </section>
    <div class="ny-guidance"><strong>Reflux-conscious celebration</strong><p>Enjoy regular meals earlier in the day and a comfortable festive dinner rather than a large midnight meal. When reflux is worse at night, allow at least three hours between eating and lying down. Personal triggers and nutrition needs vary; no calorie total is prescribed for the celebration. Keep fish boneless and thoroughly cooked, choose pasteurized products, and check for individual dietary needs. <a href="${SENIOR_GUIDANCE.reflux}" target="_blank" rel="noopener noreferrer">NIDDK guidance ↗</a></p></div>
+   ${renderNewYearBudget(menu)}
    <section id="ny-day" class="ny-section"><div class="ny-section-head"><div><h2>Daytime meal plan</h2><p>Breakfast, lunch and afternoon snack before the celebration.</p></div></div><div class="ny-dish-grid">${menu.filter(s=>s.group==="day").map(renderNewYearDish).join("")}</div></section>
    <section id="ny-dinner" class="ny-section"><div class="ny-section-head"><div><h2>Festive dinner</h2><p>Seven courses for sharing. Every recipe is selected from the chicken-free New Year’s Eve collection; mix and match rather than treating every dish as a required serving.</p></div></div><div class="ny-dish-grid">${menu.filter(s=>s.group==="dinner").map(renderNewYearDish).join("")}</div></section>
    ${renderNewYearGroceries(menu)}${renderNewYearRanking()}${renderNewYearRestaurants()}
@@ -2583,7 +2610,7 @@ function recipeModal(existing = null) {
     }
     if (existing) Object.assign(existing, data);
     else state.recipes.push({ id: uid(), ...data });
-    state.recipes.forEach(refreshOccasionTags);
+    state.recipes.forEach(refreshRecipeTags);
     state.inventory = mergeRecipeIngredientsIntoInventory(state.recipes, state.inventory);
     normalizeSeniorPlan(state);
     save();
@@ -3042,7 +3069,7 @@ function wire(route) {
   }));
   $$('[data-recipe-kind]').forEach((button) => button.addEventListener("click", () => {
     recipeKind = button.dataset.recipeKind;
-    if (recipeKind !== "all" && recipeCollection === "archive") recipeCollection = "senior";
+    if (recipeKind !== "all" && recipeKind !== "salad" && recipeCollection === "archive") recipeCollection = "senior";
     recipeCat = "all";
     render();
   }));
