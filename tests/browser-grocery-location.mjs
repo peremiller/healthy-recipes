@@ -35,7 +35,7 @@ try {
     const inventoryRows=await page.locator('.inventory-row').count();assert.ok(inventoryRows>73);assert.equal(await page.locator('.inventory-row .ingredient-thumb-unavailable').count(),0);
     assert.ok(await page.locator('.ingredient-brand').count()>0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true,'inventory horizontal overflow '+width);
-    await page.locator('[data-inventory-scope="review"]').click();assert.ok(await page.locator('.ingredient-status-trigger').count()>0);assert.equal(await page.locator('.ingredient-status-reviewed').count(),0);
+    await page.locator('[data-inventory-scope="review"]').click();assert.ok(await page.locator('.inventory-row .ingredient-status-trigger').count()>0);assert.equal(await page.locator('.inventory-row .ingredient-status-reviewed').count(),0);
     await page.locator('[data-inventory-scope="reviewed"]').click();
     await page.locator('.inventory-row').filter({hasText:'rolled oats'}).first().locator('[data-inventory-brand]').click();
     await page.locator('#inventoryBrandEdit').fill('Test label brand');await page.locator('[data-save-brand]').click();
@@ -48,7 +48,7 @@ try {
     assert.equal(await page.locator('[data-grocery-check][aria-label="Mark coffee as in cart"]').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true,'grocery horizontal overflow '+width);
     const assetURLs=await page.locator('.ingredient-thumb:not(.ingredient-thumb-unavailable)').evaluateAll(els=>[...new Set(els.map(e=>getComputedStyle(e).backgroundImage.match(/url\("(.+)"\)/)?.[1]).filter(Boolean))]);
-    assert.equal(assetURLs.length,5);for(const url of assetURLs)assert.equal((await page.request.get(url)).status(),200);
+    assert.equal(assetURLs.length,6);for(const url of assetURLs)assert.equal((await page.request.get(url)).status(),200);
     if(width===390)await page.screenshot({path:'/tmp/nourish-grocery-mobile.png'});
     await page.goto(origin+'/stores');await page.getByText('Location not confirmed',{exact:true}).waitFor();
     assert.ok(await page.getByText('Distance unavailable',{exact:true}).count()>0);

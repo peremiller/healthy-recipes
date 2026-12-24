@@ -3279,3 +3279,24 @@ html :is(.tabs,.toolbar,.filter-bar,.filters,.actions,.button-row,.dialog-action
 .birthday-page .ny-guidance{border-left-color:#bd8a9e}
 @media print{.birthday-hero{background:#fff!important}}
 @media screen and (min-width:901px){.birthday-page{padding-top:60px}}
+
+/* Reflux-conscious seasonings catalog (shared by pantry and grocery). */
+.herb-page-actions{display:flex;gap:8px;flex-wrap:wrap}
+.herb-catalog{padding:20px;margin:16px 0;scroll-margin-top:80px}
+.herb-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.herb-heading h2{margin:0;font-size:22px}
+.herb-heading p,.herb-group>p,.herb-intro{font-size:13px;color:var(--muted);line-height:1.55;margin:5px 0 12px}
+.herb-intro a,.herb-source{color:var(--forest-700);text-decoration:underline}
+.herb-group{margin-top:20px}
+.herb-group h3{margin:0;display:flex;gap:8px;align-items:center;font-size:17px}
+.herb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:10px}
+.herb-card{padding:12px;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.herb-card .ingredient-media{align-items:flex-start}
+.herb-card .ingredient-thumb{width:84px;height:84px;flex-basis:84px}
+.ingredient-copy .ingredient-price{font-size:12px;color:var(--forest-700);font-weight:700}
+.herb-card-conditional .ingredient-status,.herb-card-limit .ingredient-status,.ingredient-copy .ingredient-status-conditional{color:var(--amber)}
+.herb-card .herb-source{font-size:12px;margin-left:96px;align-self:flex-start}
+.herb-card-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
+.herb-card-footer>span{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.herb-card-footer button:disabled{opacity:.65;cursor:not-allowed}
+@media(max-width:650px){.herb-catalog{padding:12px}.herb-card .ingredient-thumb{width:64px;height:64px;flex-basis:64px}.herb-card .herb-source{margin-left:72px}.herb-grid{grid-template-columns:1fr}}

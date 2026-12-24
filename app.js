@@ -2,6 +2,7 @@
 
 import { containsCitrus, replaceCitrusInState } from "./lib/citrus-free.mjs";
 import { haversineKm } from "./lib/geo.mjs";
+import { HERB_SEASONINGS, HERB_GROUPS, HERB_PRICE_DATE, SODIUM_SOURCE, herbSeasoning, isOptionalHerb } from "./lib/herb-seasonings.mjs";
 import { ingredientGuidance, ingredientVisual, brandExample, GROCERY_HEALTH_SOURCE } from "./lib/grocery-guidance.mjs";
 import { EMPTY_LOCATION, STORE_AREAS, locationIsUsable, validPosition, locationFromPosition, LOCATION_TARGET_ACCURACY_METERS, LOCATION_MAX_AGE_MS } from "./lib/store-location.mjs";
 import { fillRollingMealPlan, MEAL_TYPES } from "./lib/meal-plan.mjs";
@@ -1359,7 +1360,8 @@ function storeHas(store, itemName) {
   return store.itemKeys.has(n) || (equivalents[n] && store.itemKeys.has(equivalents[n]));
 }
 
-function reviewedExtras() { return state.extras.filter(item => ingredientGuidance(item.name).status === "reviewed"); }
+function isReviewedExtra(item) { return ingredientGuidance(item.name).status === "reviewed" && !isOptionalHerb(item.name); }
+function reviewedExtras() { return state.extras.filter(isReviewedExtra); }
 
 function groceryItemsForCoverage() {
   const { toBuy } = groceryData();
@@ -1460,7 +1462,7 @@ function navigate(path, { replace = false } = {}) {
   document.body.classList.remove("mobile-nav-open");
   render();
   window.scrollTo({ top: 0, behavior: "instant" });
-  if(path.startsWith("/new-years-eve#")||path.startsWith("/birthday#")){const id=path.split("#")[1];document.getElementById?.(id)?.scrollIntoView?.({block:"start"});}
+  if(path.startsWith("/new-years-eve#")||path.startsWith("/birthday#")||path.startsWith("/grocery#")||path.startsWith("/inventory#")){const id=path.split("#")[1];document.getElementById?.(id)?.scrollIntoView?.({block:"start"});}
 }
 
 function pageTitle(route) {
@@ -2283,26 +2285,43 @@ function ingredientProductMarkup(item, {showName=true,showBrand=true}={}) {
   const info = ingredientGuidance(item.name);
   const example = brandExample(item.name);
   const brand = String(item.brand || '').trim();
-  return `<div class="ingredient-media">${ingredientImageMarkup(item.name)}<div class="ingredient-copy">${showName?`<strong>${esc(item.name)}</strong>`:''}<span class="ingredient-status ingredient-status-${info.status}">${esc(info.label)}</span>${showBrand&&brand?`<span class="ingredient-brand">Recorded brand: ${esc(brand)} · verify label</span>`:''}${example?`<span class="ingredient-brand">Brand example: ${esc(example[0])}</span>`:info.packaged?'<span class="ingredient-brand">Any brand meeting the label criteria</span>':''}<span class="ingredient-advice">${esc(info.note)}</span></div></div>`;
+  const herb = herbSeasoning(item.name);
+  return `<div class="ingredient-media">${ingredientImageMarkup(item.name)}<div class="ingredient-copy">${showName?`<strong>${esc(item.name)}</strong>`:''}<span class="ingredient-status ingredient-status-${info.status}">${esc(info.label)}</span>${showBrand&&brand?`<span class="ingredient-brand">Recorded brand: ${esc(brand)} · verify label</span>`:''}${example?`<span class="ingredient-brand">Brand example: ${esc(example[0])}</span>`:info.packaged?'<span class="ingredient-brand">Any brand meeting the label criteria</span>':''}${herb?`<span class="ingredient-price">${nyMoney(herb.price)} est. / ${herb.qty} ${esc(herb.unit)} reference pack</span>`:''}<span class="ingredient-advice">${esc(info.note)}</span></div></div>`;
 }
 function brandSourceMarkup(name) { const example=brandExample(name);return example?`<a class="ingredient-source" target="_blank" rel="noopener noreferrer" href="${esc(example[1])}">Check example label ↗</a>`:''; }
 function onHandBrandsMarkup(key) { const brands=[...new Set(state.inventory.filter(i=>keyOf(i.name,i.unit)===key&&i.qty>0&&i.brand).map(i=>String(i.brand)))];return brands.length?`<span class="ingredient-brand">Recorded on hand: ${esc(brands.join(', '))}</span>`:''; }
 function shoppingGuidance() {
   return `<div class="shopping-guidance surface"><strong>Reflux-conscious grocery guide</strong><p>Choose plain, minimally processed ingredients, no added sugar where possible, and lower sodium and fat. Personal triggers and allergies vary. Ingredient illustrations show the food, not actual branded packaging. Brand examples are sourced options, not certifications or stock guarantees. <a href="${GROCERY_HEALTH_SOURCE}" target="_blank" rel="noopener noreferrer">GERD food guidance (NIDDK)</a>. Keep perishables chilled, choose pasteurized dairy and cook fish, eggs and chicken thoroughly. <a href="https://www.fda.gov/consumers/consumer-updates/are-you-storing-food-safely" target="_blank" rel="noopener noreferrer">Food storage guidance (FDA)</a>.</p></div>`;
 }
+function herbCatalogMarkup(page) {
+  const planned = page==='grocery' ? groceryData().toBuy : [];
+  return `<section class="surface herb-catalog" id="herbs-seasonings" aria-labelledby="herb-catalog-title">
+    <div class="herb-heading"><div><h2 id="herb-catalog-title">Herbs &amp; seasonings</h2><p>22 ingredient choices · Philippine reference prices · ${HERB_PRICE_DATE}</p></div><a class="button secondary small" href="/${page==='inventory'?'grocery':'inventory'}#herbs-seasonings" data-route>${page==='inventory'?'View grocery':'View inventory'}</a></div>
+    <p class="herb-intro">Choose mild herbs to flavor meals instead of salt. Individual reflux triggers vary; optional and limited seasonings stay outside the recommended cart. Culinary quantities only, not supplements or reflux treatments. Illustrations show ingredients, not brand packaging. Prices are retailer reference estimates per stated pack, not live offers or per-serving costs. <a href="${GROCERY_HEALTH_SOURCE}" target="_blank" rel="noopener noreferrer">GERD guidance</a> · <a href="${SODIUM_SOURCE}" target="_blank" rel="noopener noreferrer">Sodium guidance</a>.</p>
+    ${HERB_GROUPS.map(group=>`<div class="herb-group" data-herb-tier="${group.id}"><h3>${esc(group.title)} <span class="status-pill">${HERB_SEASONINGS.filter(h=>h.tier===group.id).length}</span></h3><p>${esc(group.description)}</p><div class="herb-grid">${HERB_SEASONINGS.filter(h=>h.tier===group.id).map(h=>{
+      const stock=state.inventory.filter(i=>herbSeasoning(i.name)?.name===h.name && i.qty>0);
+      const alreadyExtra=state.extras.some(i=>herbSeasoning(i.name)?.name===h.name);
+      const alreadyPlanned=planned.some(i=>herbSeasoning(i.name)?.name===h.name);
+      const status=stock.length ? `On hand: ${stock.map(i=>`${i.qty} ${esc(i.unit)}`).join(', ')}` : 'No positive quantity recorded';
+      return `<article class="herb-card herb-card-${group.id}" data-herb-name="${esc(h.name)}">${ingredientProductMarkup(h,{showBrand:false})}<a class="herb-source" href="${esc(h.source)}" target="_blank" rel="noopener noreferrer">Price / product reference ↗</a><div class="herb-card-footer"><span>${status}</span>${page==='inventory'? `<button class="button secondary small" type="button" data-track-herb="${esc(h.name)}">Record stock</button>`: `<button class="button secondary small" type="button" data-shop-herb="${esc(h.name)}" ${alreadyExtra||alreadyPlanned?'disabled':''}>${alreadyExtra?'Already saved':alreadyPlanned?'On weekly list':group.id==='preferred'?'Add to list':'Save for review'}</button>`}</div></article>`;
+    }).join('')}</div></div>`).join('')}
+    <p class="herb-intro"><strong>Skip common triggers:</strong> chili, hot sauces, mint, citrus/vinegar-based dressings and salty seasoning blends. Use the ingredient labels and personal tolerance, not brand names alone.</p>
+  </section>`;
+}
 function renderInventory() {
   const all = [...state.inventory].sort((a, b) => a.name.localeCompare(b.name));
   const reviewed = all.filter(item=>ingredientGuidance(item.name).status==='reviewed');
   const review = all.filter(item=>ingredientGuidance(item.name).status!=='reviewed');
   const items = inventoryScope==='reviewed'?reviewed:review;
-  const actions = `<button class="button" type="button" data-new-inventory>${icon("ph-plus")} Add Item</button>`;
+  const actions = `<div class="herb-page-actions"><a class="button secondary" href="#herbs-seasonings">Herbs &amp; seasonings</a><button class="button" type="button" data-new-inventory>${icon("ph-plus")} Add Item</button></div>`;
   return `${heading("Inventory", "Track ingredients for reviewed meals and keep other pantry stock separately.", actions)}
     ${shoppingGuidance()}
     <div class="recipe-collection-filters" role="group" aria-label="Inventory review status"><button class="button secondary small" data-inventory-scope="reviewed" aria-pressed="${inventoryScope==='reviewed'}">Reviewed ingredients (${reviewed.length})</button><button class="button secondary small" data-inventory-scope="review" aria-pressed="${inventoryScope==='review'}">Other stock / review (${review.length})</button></div>
     <section class="list-surface"><div class="table-head"><span>Item</span><span>Quantity</span><span>Actions</span></div>
       ${items.length ? items.map((item) => `<div class="inventory-row"><div class="item-name">${ingredientProductMarkup(item)}${brandSourceMarkup(item.name)}<span>${item.unit ? `Measured in ${esc(item.unit)}` : "Counted by item"}</span></div>
         <div class="quantity-controls"><button type="button" data-inventory-minus="${item.id}" aria-label="Decrease ${esc(item.name)} quantity">${icon("ph-minus")}</button><span>${item.qty} ${esc(item.unit)}</span><button type="button" data-inventory-plus="${item.id}" aria-label="Increase ${esc(item.name)} quantity">${icon("ph-plus")}</button></div>
-        <div class="row-actions"><button class="icon-button" type="button" data-inventory-brand="${esc(item.id)}" aria-label="Edit brand for ${esc(item.name)}" title="Edit brand">${icon("ph-pencil-simple")}</button><button class="icon-button" type="button" data-inventory-delete="${item.id}" aria-label="Delete ${esc(item.name)}">${icon("ph-trash")}</button></div></div>`).join("") : `<div class="empty-state">${icon("ph-archive")}No items in this group.</div>`}</section>`;
+        <div class="row-actions"><button class="icon-button" type="button" data-inventory-brand="${esc(item.id)}" aria-label="Edit brand for ${esc(item.name)}" title="Edit brand">${icon("ph-pencil-simple")}</button><button class="icon-button" type="button" data-inventory-delete="${item.id}" aria-label="Delete ${esc(item.name)}">${icon("ph-trash")}</button></div></div>`).join("") : `<div class="empty-state">${icon("ph-archive")}No items in this group.</div>`}</section>
+    ${herbCatalogMarkup("inventory")}`;
 }
 
 function grocerySectionHeader(section, label, count, extraActions = "") {
@@ -2468,11 +2487,11 @@ function renderGrocery() {
   const inventory = inventoryByKey();
   const toBuyKeys = new Set(toBuy.map((item) => item.key));
   const extras = reviewedExtras();
-  const reviewExtras = state.extras.filter(item=>ingredientGuidance(item.name).status!=="reviewed");
+  const reviewExtras = state.extras.filter(item=>!isReviewedExtra(item));
   const checkedCount = toBuy.filter((item) => state.checked[item.key]).length
     + extras.filter((item) => state.checked[`x:${item.id}`]).length;
   const total = toBuy.length + extras.length;
-  const actions = `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="button secondary" href="/grocery-guide" data-route>${icon("ph-list-checks")} Grocery guide</a><a class="button secondary" href="/stores" data-route>${icon("ph-map-pin")} Compare Stores</a><button class="button" type="button" data-new-extra>${icon("ph-plus")} Add Extra</button></div>`;
+  const actions = `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="button secondary" href="#herbs-seasonings">Herbs &amp; seasonings</a><a class="button secondary" href="/grocery-guide" data-route>${icon("ph-list-checks")} Grocery guide</a><a class="button secondary" href="/stores" data-route>${icon("ph-map-pin")} Compare Stores</a><button class="button" type="button" data-new-extra>${icon("ph-plus")} Add Extra</button></div>`;
   const purchasedAction = checkedCount ? `<button class="button small" type="button" data-purchased>Move ${checkedCount} to inventory</button>` : "";
   const toBuyContent = total
     ? `${toBuy.map((item) => groceryRow(item, item.key)).join("")}${extras.map((item) => groceryRow(item, `x:${item.id}`, true)).join("")}`
@@ -2500,6 +2519,7 @@ function renderGrocery() {
       ${grocerySectionHeader("covered", "Covered by inventory", covered.length)}
       ${grocerySectionContent("covered", coveredContent)}
     </section>
+    ${herbCatalogMarkup("grocery")}
     <section class="list-surface" style="margin-top:16px">
       ${grocerySectionHeader("ingredients", "All recipe ingredients", recipeIngredients.length)}
       ${grocerySectionContent("ingredients", ingredientsContent)}
@@ -2710,7 +2730,7 @@ function recipeModal(existing = null) {
   $("#recipeName").focus();
 }
 
-function inventoryModal() {
+function inventoryModal(preset=null) {
   openModal(`
     <h2>Add inventory item</h2><p class="modal-subtitle">NourishPlan will subtract this quantity from your grocery needs.</p>
     <label class="form-field">Item name<input id="inventoryName" placeholder="Brown rice" /></label><label class="form-field">Actual brand (optional)<input id="inventoryBrand" maxlength="100" placeholder="Read the package label" /></label>
@@ -2742,7 +2762,8 @@ function inventoryModal() {
     render();
     toast("Added to inventory");
   };
-  $("#inventoryName").focus();
+  if(preset?.name){$("#inventoryName").value=preset.name;$("#inventoryQuantity").value=0;$("#inventoryUnit").value=preset.unit;$("#inventoryQuantity").focus();$("#inventoryQuantity").select();}
+  else $("#inventoryName").focus();
 }
 
 function inventoryBrandModal(id) {
@@ -2800,7 +2821,7 @@ function markInventoryOutOfStock(key) {
   toast(`${item.name} marked out of stock`);
 }
 
-function extraModal() {
+function extraModal(preset=null) {
   openModal(`
     <h2>Add grocery extra</h2><p class="modal-subtitle">Reviewed ingredients can be added to the cart; other items are saved separately for review.</p>
     <label class="form-field">Item name<input id="extraName" placeholder="Rolled oats" /></label><label class="form-field">Brand (optional; check exact label)<input id="extraBrand" maxlength="100" /></label>
@@ -2829,9 +2850,10 @@ function extraModal() {
     save();
     closeModal();
     render();
-    toast(ingredientGuidance(name).status==="reviewed"?"Added to grocery list":"Saved separately for review");
+    toast(isReviewedExtra({name})?"Added to grocery list":"Saved separately for review");
   };
-  $("#extraName").focus();
+  if(preset?.name){$("#extraName").value=preset.name;$("#extraQuantity").value=preset.qty;$("#extraUnit").value=preset.unit;$("#extraQuantity").focus();$("#extraQuantity").select();}
+  else $("#extraName").focus();
 }
 
 function pickerRows(date, meal, query = "") {
@@ -3053,7 +3075,7 @@ function movePurchasedToInventory() {
   });
   state.extras = state.extras.filter((extra) => {
     const checkedKey = `x:${extra.id}`;
-    if (!state.checked[checkedKey] || ingredientGuidance(extra.name).status!=="reviewed") return true;
+    if (!state.checked[checkedKey] || !isReviewedExtra(extra)) return true;
     const key = keyOf(extra.name, extra.unit);
     const existing = state.inventory.find((inventoryItem) => keyOf(inventoryItem.name, inventoryItem.unit) === key && (inventoryItem.brand||'')===(extra.brand||''));
     if (existing) existing.qty = round1(existing.qty + extra.qty);
@@ -3160,7 +3182,9 @@ function wire(route) {
     replacement?.setSelectionRange(cursor, cursor);
   });
 
-  $("[data-new-inventory]")?.addEventListener("click", inventoryModal);
+  $("[data-new-inventory]")?.addEventListener("click", ()=>inventoryModal());
+  $$('[data-track-herb]').forEach(button=>button.addEventListener('click',()=>inventoryModal(herbSeasoning(button.dataset.trackHerb))));
+  $$('[data-shop-herb]').forEach(button=>button.addEventListener('click',()=>extraModal(herbSeasoning(button.dataset.shopHerb))));
   $$('[data-inventory-scope]').forEach(button=>button.addEventListener('click',()=>{inventoryScope=button.dataset.inventoryScope;render();}));
   $$('[data-inventory-brand]').forEach(button=>button.addEventListener('click',()=>inventoryBrandModal(button.dataset.inventoryBrand)));
   $$('[data-remove-extra]').forEach(button=>button.addEventListener('click',()=>{state.extras=state.extras.filter(item=>item.id!==button.dataset.removeExtra);delete state.checked[`x:${button.dataset.removeExtra}`];save();render();}));
@@ -3193,7 +3217,7 @@ function wire(route) {
     render();
   });
 
-  $("[data-new-extra]")?.addEventListener("click", extraModal);
+  $("[data-new-extra]")?.addEventListener("click", ()=>extraModal());
   $$('[data-grocery-check]').forEach((checkbox) => checkbox.addEventListener("change", () => {
     const key = checkbox.dataset.groceryCheck;
     if (checkbox.checked) state.checked[key] = true;
