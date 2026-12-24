@@ -3527,7 +3527,7 @@ function wire(route) {
     recipeNoMilk = !recipeNoMilk;
     render();
   });
-  $('[data-recipe-occasion]').forEach((button) => button.addEventListener("click", () => {
+  $$('[data-recipe-occasion]').forEach((button) => button.addEventListener("click", () => {
     recipeOccasion = button.dataset.recipeOccasion;
     if (recipeOccasion !== "all" && recipeCollection === "archive") recipeCollection = "senior";
     render();
