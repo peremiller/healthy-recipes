@@ -14,6 +14,12 @@ try{
   page.on('pageerror',e=>errors.push(e.message));
   let providerPosts=0;await page.route('**/api/recipe-image',async route=>{if(route.request().method()==='POST')providerPosts++;await route.fulfill({json:{enabled:false}});});
   await page.goto('http://127.0.0.1:'+server.address().port+'/recipes');
+  await page.locator('[data-cloud-dish-queue]').waitFor();
+  await page.locator('[data-cloud-dish-account]').click();
+  await page.locator('#queueEmail').waitFor();
+  await page.locator('#queuePassword').waitFor();
+  await page.locator('[data-close-modal-secondary]').click();
+
   await page.locator('[data-new-recipe]').click();
   await page.locator('#recipeName').fill('Test private tofu and sayote bowl');
   await page.locator('#recipeCategory').selectOption('lunch');

@@ -14,6 +14,8 @@ import { PREFERENCE_RULES, preferenceAlternativeFor, hasMilkIngredient, hasArroz
 import { createNearbyDining } from "./lib/nearby-dining.mjs";
 import { resolveRecipeVisual, recipeVisualSignature } from "./lib/recipe-photos.mjs";
 import { createAutomaticDishImages, DISH_IMAGE_STATUS } from "./lib/automatic-dish-images.mjs";
+import { createIncludedImageCloudQueue } from "./lib/included-image-cloud-queue.mjs";
+import { INCLUDED_IMAGE_QUEUE_URL, INCLUDED_IMAGE_QUEUE_PUBLISHABLE_KEY } from "./lib/included-image-queue-config.mjs";
 import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, SENIOR_SALAD_RECIPES, SALMON_RECIPES, ALL_SENIOR_RECIPES, SENIOR_GUIDANCE, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations, migrateRecipeSeasoning } from "./lib/senior-recipes.mjs";
 import { rankSalads, saladAssessment } from "./lib/salad-ranking.mjs";
 import { MEAL_RANKING_SOURCES, MEAL_RANK_GROUPS, MEAL_RANK_FILTERS, mealRankAssessment, rankAllMeals, filterMealRanks } from "./lib/meal-ranking.mjs";
@@ -1078,6 +1080,43 @@ const automaticDishImages=createAutomaticDishImages({
  getToken:()=>cloudSync.imageAuthorization(),
  notify:()=>{if(pendingDishRender)return;pendingDishRender=true;queueMicrotask(()=>{pendingDishRender=false;if(!$("#modalRoot .modal"))render();});}
 });
+// Separate queue account; does not change or reuse the paused planner backend.
+const includedCloudQueue=createIncludedImageCloudQueue({
+ url:INCLUDED_IMAGE_QUEUE_URL,publishableKey:INCLUDED_IMAGE_QUEUE_PUBLISHABLE_KEY,
+ getRequests:()=>automaticDishImages.requests(),
+ acceptResult:result=>automaticDishImages.acceptIncludedResult(result),
+ notify:()=>{if(pendingDishRender)return;pendingDishRender=true;queueMicrotask(()=>{pendingDishRender=false;if(!$("#modalRoot .modal"))render();});}
+});
+async function syncIncludedDishQueue(){await automaticDishImages.refresh();await includedCloudQueue.sync();}
+function cloudDishQueueMarkup(){
+ const q=includedCloudQueue.snapshot();
+ const labels={pending:"Queued in cloud",processing:"Processing in ChatGPT",ready:"Finished image ready",cancelled:"Cancelled"};
+ return `<section class="surface dish-cloud-queue" data-cloud-dish-queue><div class="dish-cloud-head"><div><h2>Cross-device image queue</h2><p role="status" data-cloud-dish-status="${esc(q.phase)}">${esc(q.message)}</p></div><button type="button" class="button secondary" data-cloud-dish-account>${q.signedIn?(q.paired?"Manage queue account":"Pair queue account"):"Connect queue account"}</button></div>
+ ${q.paired?`<div class="dish-cloud-count" data-cloud-dish-count="${q.pending}"><strong>${q.pending} cloud pending</strong><span>${q.rows.filter(x=>x.status==="ready").length} finished · ${esc(q.email)}</span><button class="button secondary" type="button" data-cloud-dish-refresh>Check now</button></div>
+ <div class="dish-cloud-list">${q.rows.length?q.rows.map(row=>`<article class="dish-cloud-row" data-cloud-request="${esc(row.request_hash)}"><div><strong>${esc(row.recipe_name)}</strong><p>${esc(labels[row.status]||row.status)}</p></div>${row.status==="ready"?`<button class="button secondary" type="button" data-cloud-dish-view="${esc(row.request_hash)}">View image</button>`:["pending","processing"].includes(row.status)?`<button class="button secondary" type="button" data-cloud-dish-cancel="${esc(row.request_hash)}">Cancel request</button>`:""}${["ready","cancelled"].includes(row.status)?`<button class="button secondary" type="button" data-cloud-dish-remove="${esc(row.request_hash)}">Remove from cloud</button>`:""}</article>`).join(""):"<p>No image requests in your cloud queue.</p>"}</div>`:"<p>Sign in once on each device with the same paired account. Only opted-in draft recipe names, ingredients and cooking instructions are queued; no meal plan, health profile or account password is sent to the image generator. Requests uploaded successfully remain available when the browser closes. No paid fallback.</p>"}</section>`;
+}
+function openCloudDishAccount(){
+ const q=includedCloudQueue.snapshot();
+ if(q.paired){
+  openModal(`<h2>Image queue account</h2><p>${esc(q.email)} · paired for free/included generation.</p><p>Use this same account on your other devices. Signing out does not cancel server-confirmed requests.</p><div class="modal-actions"><button class="button secondary" type="button" data-queue-signout>Sign out</button><button class="button" type="button" data-close-modal-secondary>Done</button></div>`);
+  $("[data-close-modal-secondary]").onclick=closeModal;$("[data-queue-signout]").onclick=async()=>{await includedCloudQueue.signOut();closeModal();render();};return;
+ }
+ openModal(`<h2>Connect private image queue</h2><p>Free-plan cloud storage only. This account is separate from the paused meal-plan sync account. ${q.signedIn?"Pair this signed-in account once using your private code.":"Sign in with your existing queue project email and password, or create an account and confirm your email."}</p>${q.signedIn?`<label class="form-field">One-time pairing code<input id="queuePairCode" type="password" autocomplete="off" placeholder="48-character pairing code"/></label>`:`<label class="form-field">Email<input id="queueEmail" type="email" autocomplete="email"/></label><label class="form-field">Password<input id="queuePassword" type="password" autocomplete="current-password"/></label>`}<p id="queueFeedback" role="status" class="muted"></p><div class="modal-actions"><button type="button" class="button secondary" data-close-modal-secondary>Cancel</button>${q.signedIn?`<button class="button secondary" type="button" data-queue-signout>Sign out</button><button type="button" class="button" data-queue-pair>Pair account</button>`:`<button type="button" class="button secondary" data-queue-signup>Create account</button><button type="button" class="button" data-queue-signin>Sign in</button>`}</div>`);
+ $("[data-close-modal-secondary]").onclick=closeModal;
+ async function run(action,button){
+  const feedback=$("#queueFeedback");button.disabled=true;
+  try{
+   const result=await action();
+   if(result?.confirmationRequired){feedback.textContent="Check your email, confirm the account, then return and sign in.";return;}
+   closeModal();render();if(!includedCloudQueue.snapshot().paired&&includedCloudQueue.snapshot().signedIn)openCloudDishAccount();else void syncIncludedDishQueue();
+  }catch(e){feedback.textContent=e.message||"Could not connect; try again.";}finally{if(button.isConnected)button.disabled=false;}
+ }
+ const signIn=$("[data-queue-signin]"),signUp=$("[data-queue-signup]"),pair=$("[data-queue-pair]"),signOut=$("[data-queue-signout]");
+ if(signIn)signIn.onclick=()=>run(()=>includedCloudQueue.signIn($("#queueEmail").value.trim(),$("#queuePassword").value),signIn);
+ if(signUp)signUp.onclick=()=>run(()=>includedCloudQueue.signUp($("#queueEmail").value.trim(),$("#queuePassword").value),signUp);
+ if(pair)pair.onclick=()=>run(()=>includedCloudQueue.pair($("#queuePairCode").value),pair);
+ if(signOut)signOut.onclick=async()=>{await includedCloudQueue.signOut();closeModal();render();openCloudDishAccount();};
+}
 function automaticDishImageMarkup(item){
  const job=automaticDishImages.state(item);
  if(!job)return "";
@@ -1089,7 +1128,7 @@ function dishImageQueueMarkup(){
  const jobs=automaticDishImages.requests();
  return `<details class="surface dish-image-queue" ${jobs.length?"open":""} data-dish-queue>
   <summary><strong>Finished-dish image requests</strong> <span data-dish-queue-count="${jobs.length}">${jobs.length} pending on this device</span></summary>
-  <p>Free or included ChatGPT generation only. These are opted-in private drafts, not public recipes. No paid generation is enabled. The queue can be processed from ChatGPT when this device and included image generation are available.</p>
+  <p>Local opt-in requests on this device. Connect the cross-device queue above to upload them securely for browser-independent ChatGPT processing; wait for cloud confirmation before closing the browser. No paid generation is enabled.</p>
   ${jobs.length?jobs.map(job=>`<article class="dish-image-queue-row" data-dish-queue-job="${esc(job.recipeId)}"><h3>${esc(job.name)}</h3><p>${esc(DISH_IMAGE_STATUS[job.status]||DISH_IMAGE_STATUS.queued)}</p><label class="form-field">Exact image request<textarea readonly rows="3" data-dish-request-json="${esc(job.recipeId)}">${esc(JSON.stringify({recipeId:job.recipeId,requestKey:job.requestKey,prompt:job.prompt}))}</textarea></label><button class="button secondary" type="button" data-dish-import="${esc(job.recipeId)}">Import included ChatGPT image</button></article>`).join(""):'<p data-dish-queue-empty>No opted-in draft image requests are pending in this device’s current recipe collection.</p>'}
  </details>`;
 }
@@ -1663,6 +1702,15 @@ function render() {
   else body = renderNotFound();
   $("#app").innerHTML = shell(route, body);
   wire(route);
+  $("[data-cloud-dish-account]")?.addEventListener("click",openCloudDishAccount);
+  $("[data-cloud-dish-refresh]")?.addEventListener("click",()=>void syncIncludedDishQueue());
+  $$("[data-cloud-dish-view]").forEach(button=>button.addEventListener("click",async()=>{
+   try{const image=await includedCloudQueue.getImage(button.dataset.cloudDishView);if(!image)throw Error();const item=includedCloudQueue.snapshot().rows.find(r=>r.request_hash===button.dataset.cloudDishView);
+    openModal(`<h2>${esc(item?.recipe_name||"Finished dish")}</h2><img class="dish-cloud-image" alt="AI-generated finished dish" src="${esc(image)}"/><p>Included ChatGPT finished-dish preview. Not a measured serving or a nutrition assessment.</p><div class="modal-actions"><button type="button" class="button" data-close-modal-secondary>Done</button></div>`);$("[data-close-modal-secondary]").onclick=closeModal;
+   }catch{toast("The image could not be loaded. Try again.");}
+  }));
+  $$("[data-cloud-dish-cancel]").forEach(button=>button.addEventListener("click",async()=>{if(!window.confirm("Cancel this exact pending cloud image request?"))return;try{if(await includedCloudQueue.cancel(button.dataset.cloudDishCancel))toast("Cloud request cancelled");}catch{toast("Could not cancel request");}}));
+  $$("[data-cloud-dish-remove]").forEach(button=>button.addEventListener("click",async()=>{if(!window.confirm("Remove this completed or cancelled request from the cloud queue? Local attached copies may remain."))return;try{if(await includedCloudQueue.remove(button.dataset.cloudDishRemove))toast("Cloud request removed");}catch{toast("Could not remove request");}}));
   $$("[data-dish-import]").forEach(button=>button.addEventListener("click",()=>openIncludedImageImport(button.dataset.dishImport)));
   $$("[data-dish-prompt]").forEach(button=>button.addEventListener("click",async()=>{
    const prompt=automaticDishImages.prompt(recipeById(button.dataset.dishPrompt));if(!prompt)return;
@@ -2491,6 +2539,7 @@ function renderRecipes() {
   return `
     ${heading("Recipes", "Browse reviewed reflux-conscious meals for older adults, with measured ingredients and cooking instructions. Individual tolerance varies; nutrition estimates are not medical advice.", actions)}
     ${nutritionGuidanceMarkup()}
+    ${cloudDishQueueMarkup()}
     ${dishImageQueueMarkup()}
     <div class="page-controls recipe-collection-controls"><div class="filter-row" role="group" aria-label="Recipe collection">${[["senior","Reviewed reflux-conscious"],["vegetarian","Vegetarian"],["fish","Fish"],["salmon","Salmon"],["chicken","Chicken"],["archive","Archived / drafts · not for planner"]].map(([value,label]) => { const count=state.recipes.filter(r=>value==="archive"?!isCuratedSeniorRecipe(r):isCuratedSeniorRecipe(r)&&(value==="senior"||r.tags.includes(value))).length;return `<button class="chip ${recipeCollection===value?"active":""}" type="button" aria-pressed="${recipeCollection===value}" data-recipe-collection="${value}">${label} (${count})</button>`; }).join("")}</div>
       ${recipeCollection==="archive"?'<p class="diabetes-planner-note">Archived recipes and custom drafts cannot be selected in the reviewed planner. Drafts receive preliminary rankings, prices and suggested celebration tags. Open an original recipe for its seasoning cautions and a reviewed alternative.</p>':""}
@@ -2928,7 +2977,7 @@ function recipeModal(existing = null) {
     <label class="form-field">Tags<input id="recipeTags" value="${esc((item.tags || []).join(", "))}" placeholder="high-protein, quick" /></label>
     <label class="form-field">Ingredients — one per line<textarea id="recipeIngredients" placeholder="0.5 cup rolled oats\n2 eggs">${esc((item.ingredients || []).map(ingToLine).join("\n"))}</textarea></label>
     <label class="form-field">Steps — one per line<textarea id="recipeSteps">${esc((item.steps || []).join("\n"))}</textarea></label>
-    <label class="form-field dish-image-optin"><span><input id="recipeAutoDishImage" type="checkbox" ${!existing||item.autoDishImage===true?"checked":""}/> Automatically generate a finished-dish illustration</span><small>When enabled for your account, only the recipe name, measured ingredients and cooking steps are sent to the image service. A matching reviewed or confirmed photo is kept. Generated previews are not verified nutrition or portion images.</small></label><div id="recipeIntakePreview" aria-live="polite"></div><div class="modal-actions">${existing ? '<button class="button danger" type="button" data-delete-recipe>Delete</button>' : ""}<button class="button secondary" type="button" data-close-modal-secondary>Cancel</button><button class="button" type="button" data-save-recipe>Save recipe</button></div>`);
+    <label class="form-field dish-image-optin"><span><input id="recipeAutoDishImage" type="checkbox" ${!existing||item.autoDishImage===true?"checked":""}/> Automatically generate a finished-dish illustration</span><small>Only the recipe name, measured ingredients and cooking steps are queued in your private paired account for included ChatGPT generation. If not connected, the request stays on this device. A matching reviewed or confirmed photo is kept. Generated previews are not verified nutrition or portion images.</small></label><div id="recipeIntakePreview" aria-live="polite"></div><div class="modal-actions">${existing ? '<button class="button danger" type="button" data-delete-recipe>Delete</button>' : ""}<button class="button secondary" type="button" data-close-modal-secondary>Cancel</button><button class="button" type="button" data-save-recipe>Save recipe</button></div>`);
   const readDraft=()=>({name:$("#recipeName").value.trim(),cat:$("#recipeCategory").value,tags:$("#recipeTags").value.split(",").map(t=>t.trim()).filter(Boolean),ingredients:$("#recipeIngredients").value.split("\n").map(parseIngLine).filter(Boolean),steps:$("#recipeSteps").value.split("\n").map(s=>s.trim()).filter(Boolean)});
   const previewIntake=()=>{$("#recipeIntakePreview").innerHTML=draftIntakeMarkup(readDraft(),{preview:true});};
   for(const selector of ["#recipeName","#recipeCategory","#recipeTags","#recipeIngredients","#recipeSteps"]) $(selector).addEventListener("input",previewIntake);
@@ -2977,6 +3026,7 @@ function recipeModal(existing = null) {
       toast("Choose ingredients and instructions without citrus");
       return;
     }
+    const oldImageRequest=existing?automaticDishImages.requests().find(r=>r.recipeId===existing.id):null;
     const savedItem=existing||{id:uid(),...data};
     if (existing) Object.assign(existing, data);
     else state.recipes.push(savedItem);
@@ -2986,7 +3036,8 @@ function recipeModal(existing = null) {
     save();
     closeModal();
     navigate(recipePath(savedItem));
-    void automaticDishImages.refresh();
+    if(oldImageRequest&&!automaticDishImages.requests().some(r=>r.requestKey===oldImageRequest.requestKey))void includedCloudQueue.cancelExact(oldImageRequest.requestKey).catch(()=>{});
+    void syncIncludedDishQueue();
     toast(data.intakeDraft?"Draft saved with automatic assessment":"Recipe saved");
   };
   const deleteButton = $("[data-delete-recipe]");
@@ -2996,7 +3047,9 @@ function recipeModal(existing = null) {
       return;
     }
     if (!window.confirm(`Delete “${existing.name}”? It will also be removed from your plan.`)) return;
+    const oldImageRequest=automaticDishImages.requests().find(r=>r.recipeId===existing.id);
     state.recipes = state.recipes.filter((recipeItem) => recipeItem.id !== existing.id);
+    if(oldImageRequest&&!automaticDishImages.requests().some(r=>r.requestKey===oldImageRequest.requestKey))void includedCloudQueue.cancelExact(oldImageRequest.requestKey).catch(()=>{});
     Object.keys(state.plan).forEach((date) => MEALS.forEach((meal) => {
       if (state.plan[date][meal] === existing.id) state.plan[date][meal] = null;
     }));
@@ -3661,12 +3714,12 @@ async function refreshPlannerRuntime({announce=false,checkWorker=false}={}){
   if(!cloudRuntimeStarted){cloudRuntimeStarted=true;await cloudSync.initialize();}
   else cloudSync.pullNow({announce});
   nearbyDining.refreshIfNeeded();
-  void automaticDishImages.refresh();
+  void syncIncludedDishQueue();
 }
 if(typeof navigator!=="undefined"&&navigator.serviceWorker?.addEventListener){
   navigator.serviceWorker.addEventListener("controllerchange",()=>{void checkRankedRelease();});
 }
-window.addEventListener("online", () => { void automaticDishImages.resume(); void refreshPlannerRuntime({announce:true,checkWorker:true}); });
+window.addEventListener("online", () => { void syncIncludedDishQueue(); void automaticDishImages.resume(); void refreshPlannerRuntime({announce:true,checkWorker:true}); });
 window.addEventListener("offline", () => nearbyDining.handleOffline());
 if (typeof document.addEventListener === "function") {
   document.addEventListener("visibilitychange", () => {
@@ -3675,7 +3728,7 @@ if (typeof document.addEventListener === "function") {
 }
 
 render();
-void automaticDishImages.refresh();
+void syncIncludedDishQueue();
 void refreshPlannerRuntime({checkWorker:true});
 nearbyDining.initialize();
 if (typeof window.setInterval === "function") {

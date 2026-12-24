@@ -44,6 +44,7 @@ jobs:
           node tests/planner-exclusions.mjs
           npm run test:recipe-photos
           npm run test:automatic-dish-images
+          npm run test:included-image-cloud-queue
           npm run test:recipe-intake
           npm run test:diabetic-alternatives
           npm run test:nearby-dining

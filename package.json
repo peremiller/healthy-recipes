@@ -14,7 +14,8 @@
     "test:google-restaurants": "node tests/google-restaurants.mjs",
     "test:recipe-intake": "node tests/recipe-intake.mjs && node tests/reviewed-recipe-publication.mjs",
     "recipe:image-queue": "node scripts/recipe-image-queue.mjs",
-    "test:automatic-dish-images": "node --test tests/automatic-dish-images.test.mjs"
+    "test:automatic-dish-images": "node --test tests/automatic-dish-images.test.mjs",
+    "test:included-image-cloud-queue": "node --test tests/included-image-cloud-queue.test.mjs"
   },
   "dependencies": {
     "opening_hours": "3.15.0",
