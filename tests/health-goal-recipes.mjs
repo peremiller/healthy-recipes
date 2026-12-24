@@ -126,7 +126,7 @@ function assertRecipeIntegrity(state, expectedCount) {
 
 const fresh = await loadState("fresh");
 const freshMarkup = appElement.innerHTML;
-assert.equal(fresh.contentVersion, 22);
+assert.equal(fresh.contentVersion, 23);
 assertRecipeIntegrity(fresh, EXPECTED_RECIPE_COUNT);
 assert.ok(Buffer.byteLength(JSON.stringify(fresh)) <= 2 * 1024 * 1024, "the complete app state must fit the cloud payload limit");
 assert.match(freshMarkup, /data-cloud-account/, "the application shell must expose cloud sync settings");

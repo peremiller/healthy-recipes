@@ -40,11 +40,11 @@ const dinnerOnly=newYearGroceries(base,{scope:'dinner'});
 assert.ok(dinnerOnly.length<items.length);
 for(const cfg of [null,{guests:0},{guests:99},{guests:"bad"},{batches:{main:1000,unknown:100}}]){const settings=newYearSettings(cfg||{});assert.ok(settings.guests>=1&&settings.guests<=20);}
 const ranked=rankNewYearRecipes(recipes);
-assert.equal(ranked.length,38);
-assert.equal(new Set(ranked.map(x=>x.recipe.name)).size,38);
+assert.equal(ranked.length,47);
+assert.equal(new Set(ranked.map(x=>x.recipe.name)).size,47);
 assert.ok(ranked.every(x=>x.score>=0&&x.score<=9&&!hasChickenIngredient(x.recipe)&&occasionTagsFor(x.recipe).includes('media-noche')));
 assert.ok(ranked.every((x,i)=>i===0||ranked[i-1].score>=x.score));
 const plant=rankNewYearRecipes(recipes,{vegetarian:true,milkFree:true});assert.ok(plant.length&&plant.every(x=>x.recipe.tags.includes('vegetarian')&&!hasMilkIngredient(x.recipe)));
 assert.ok(NEW_YEAR_RESTAURANTS.length>=5);
 assert.ok(NEW_YEAR_RESTAURANTS.every(p=>p.menu.startsWith('https://')&&p.source.startsWith('https://')&&!/\bchicken\b/i.test(p.dish)));
-console.log('PASS all 10 default slots, 4 dietary modes, signature/visual protection, exact grocery scaling, 38 ranked recipes and source-linked dining leads.');
+console.log('PASS all 10 default slots, 4 dietary modes, signature/visual protection, exact grocery scaling, 47 ranked recipes and source-linked dining leads.');

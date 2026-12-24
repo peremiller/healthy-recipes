@@ -24,5 +24,5 @@ assert.ok(!hasMilkIngredient({ingredients:[{name:"milkfish"},{name:"cream dory"}
 assert.ok(hasChickenIngredient({ingredients:[{name:"unsalted chicken broth"}]}));
 assert.ok(!hasChickenIngredient({ingredients:[{name:"chickpeas"}]}));
 assert.ok(recipes.filter(hasChickenIngredient).every(r=>!occasionTagsFor(r).includes("media-noche")));
-assert.equal(recipes.filter(r=>occasionTagsFor(r).includes("media-noche")).length,38);
-assert.equal(recipes.filter(r=>occasionTagsFor(r).includes("birthday")).length,50);
+assert.equal(recipes.filter(r=>occasionTagsFor(r).includes("media-noche")).length,47);
+assert.equal(recipes.filter(r=>occasionTagsFor(r).includes("birthday")).length,59);

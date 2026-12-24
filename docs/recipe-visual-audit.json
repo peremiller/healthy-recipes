@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "reviewedAt": "2026-12-24",
-  "scope": "All 212 managed NourishPlan recipes and their rendering surfaces",
-  "managedRecipes": 212,
+  "scope": "All 221 managed NourishPlan recipes and their rendering surfaces",
+  "managedRecipes": 221,
   "originalUniqueSharedPhotos": 44,
-  "reviewedRecipeIllustrations": 212,
-  "runtimeAssets": 15,
-  "runtimeAssetBytes": 5082742,
-  "method": "All 44 original shared photographs were visually inspected. Original source PDF photos were checked against the current normalized recipes. Mismatches were replaced with recipe-specific generated illustrations using the actual ingredients and preparation methods. Every generated cell was visually reviewed in reading order for its main protein, carbohydrate, prepared form and sides. A targeted correction on atlas 02 removed unlisted sesame-like garnish from chicken adobo. On December 24, 2026, five additional 4×3 AI-generated atlases covering all 60 reviewed senior recipes were inspected visually, cell by cell, for the intended dish identity, main ingredients, method and visible sides. Matching signatures were captured; minor plating variation, garnish flecks and portions are illustrative.",
+  "reviewedRecipeIllustrations": 221,
+  "runtimeAssets": 16,
+  "runtimeAssetBytes": 5371322,
+  "method": "All 44 original shared photographs were visually inspected. Original source PDF photos were checked against the current normalized recipes. Mismatches were replaced with recipe-specific generated illustrations using the actual ingredients and preparation methods. Every generated cell was visually reviewed in reading order for its main protein, carbohydrate, prepared form and sides. A targeted correction on atlas 02 removed unlisted sesame-like garnish from chicken adobo. On December 24, 2026, five additional 4×3 AI-generated atlases covering all 60 reviewed senior recipes were inspected visually, cell by cell, for the intended dish identity, main ingredients, method and visible sides. Matching signatures were captured; minor plating variation, garnish flecks and portions are illustrative. On December 24, 2026, a 3×3 generated salad atlas was visually checked cell by cell against the nine new ingredient lists; small herb flecks were matched to listed parsley or basil. These are representative illustrations, not portion measurements.",
   "labelRequired": "Recipe illustration",
   "quantityNote": "Illustrated portions and counts are not measurement guides; follow the written ingredient quantities.",
   "unsupportedRecipePolicy": "There is no generic stock-photo fallback. Changed ingredient names or preparation methods invalidate managed imagery. Unknown recipes require review. User photos require explicit confirmation bound to the photo URL, recipe name, ingredient list and method. User-confirmed photos are never described as reviewed by the app.",
@@ -2797,6 +2797,104 @@
           "row": 2,
           "status": "reviewed",
           "review": "Visually checked against the intended main ingredients, preparation form and sides. Portion size, plating and small garnish details may differ; written recipe is authoritative.",
+          "kind": "illustration"
+        }
+      ],
+      "limitations": "AI-generated recipe illustration, not a photograph of a cooked recipe. Follow written ingredients and quantities."
+    },
+    {
+      "sheet": 16,
+      "path": "/assets/food/recipe-atlas-16.webp",
+      "kind": "illustration",
+      "label": "Recipe illustration",
+      "reviewedAt": "2026-12-24",
+      "tool": "image_gen built-in",
+      "width": 1254,
+      "height": 1254,
+      "columns": 3,
+      "rows": 3,
+      "sha256": "b05e324e85de39159509829dc4df52d4663c17c9d018aff6520b4be501bd6d92",
+      "bytes": 288580,
+      "cells": [
+        {
+          "index": 213,
+          "name": "Warm Kalabasa Tofu and Quinoa Salad",
+          "column": 0,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually matched main ingredients and cooking form; portion and plating are illustrative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 214,
+          "name": "Soft Potato Egg and Sayote Salad",
+          "column": 1,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually matched main ingredients and cooking form; portion and plating are illustrative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 215,
+          "name": "Steamed Kamote Pechay and Tofu Salad",
+          "column": 2,
+          "row": 0,
+          "status": "reviewed",
+          "review": "Visually matched main ingredients and cooking form; portion and plating are illustrative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 216,
+          "name": "Warm Lentil Carrot and Zucchini Salad",
+          "column": 0,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually matched main ingredients and cooking form; portion and plating are illustrative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 217,
+          "name": "Mild Whole-Wheat Macaroni and Tofu Salad",
+          "column": 1,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually matched main ingredients and cooking form; portion and plating are illustrative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 218,
+          "name": "Papaya Pear Banana and Silken Tofu Salad",
+          "column": 2,
+          "row": 1,
+          "status": "reviewed",
+          "review": "Visually matched main ingredients and cooking form; portion and plating are illustrative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 219,
+          "name": "Steamed Tilapia Brown Rice and Sayote Salad",
+          "column": 0,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually matched main ingredients and cooking form; portion and plating are illustrative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 220,
+          "name": "Poached Dory Potato and Pechay Salad",
+          "column": 1,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually matched main ingredients and cooking form; portion and plating are illustrative.",
+          "kind": "illustration"
+        },
+        {
+          "index": 221,
+          "name": "Baked Salmon Quinoa and Green Bean Salad",
+          "column": 2,
+          "row": 2,
+          "status": "reviewed",
+          "review": "Visually matched main ingredients and cooking form; portion and plating are illustrative.",
           "kind": "illustration"
         }
       ],

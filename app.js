@@ -9,9 +9,9 @@ import { diabeticAlternativeFor, isDiabeticFriendlyRecipe } from "./lib/diabetic
 import { PREFERENCE_RULES, preferenceAlternativeFor, hasMilkIngredient, hasArrozCaldo } from "./lib/preference-alternatives.mjs";
 import { createNearbyDining } from "./lib/nearby-dining.mjs";
 import { resolveRecipeVisual, recipeVisualSignature } from "./lib/recipe-photos.mjs";
-import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, ALL_SENIOR_RECIPES, SENIOR_GUIDANCE, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations } from "./lib/senior-recipes.mjs";
+import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, SENIOR_SALAD_RECIPES, ALL_SENIOR_RECIPES, SENIOR_GUIDANCE, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations } from "./lib/senior-recipes.mjs";
 import { newYearSettings, newYearMenu, GROCERY_GROUPS, NEW_YEAR_RESTAURANTS, rankNewYearRecipes } from "./lib/new-year-plan.mjs";
-import { PRICE_DATE, PRICE_SOURCES, priceRecipe, newYearBudget, restaurantEstimate } from "./lib/new-year-prices.mjs";
+import { PRICE_DATE, PRICE_SOURCES, priceRecipe, priceIngredient, newYearBudget, restaurantEstimate } from "./lib/new-year-prices.mjs";
 import { OCCASIONS, occasionTagsFor, refreshOccasionTags, occasionLabel } from "./lib/festive-occasions.mjs";
 import { NUTRITION_REFERENCE, REFERENCE_NOTE } from "./lib/nutrition-reference.mjs";
 import { IMPORTED_RECIPE_DEFINITIONS } from "./lib/imported-recipes.mjs";
@@ -97,6 +97,7 @@ function ingredientCostEstimate(ingredient) {
 
 function mealCostPeso(item) {
   if (!item) return 0;
+  if (isCuratedSeniorRecipe(item) && item.tags?.includes("salad")) { const estimate=priceRecipe(item); if (estimate!==null) return Math.round(estimate); }
   const ingredientTotal = (item.ingredients || []).reduce((total, ingredient) => total + ingredientCostEstimate(ingredient), 0);
   return Math.max(35, Math.round((ingredientTotal + 8) / 5) * 5);
 }
@@ -254,7 +255,7 @@ const MEAL_VISUAL = {
   dinner: { color: "#91a5df", glow: "rgba(145, 165, 223, 0.35)" },
   snack: { color: "#e27d62", glow: "rgba(226, 125, 98, 0.35)" }
 };
-const CONTENT_VERSION = 22;
+const CONTENT_VERSION = 23;
 
 const PHOTOS = {
   oats: "https://images.unsplash.com/photo-1494390248081-4e521a5940db?auto=format&fit=crop&w=720&q=82",
@@ -881,6 +882,13 @@ function normalize(data) {
   if (previousContentVersion < 19) {
     const existing = new Set(normalized.recipes.map(item => recipeNameKey(item.name)));
     importedRecipes(SENIOR_PROTEIN_RECIPES).forEach(item => {
+      const key = recipeNameKey(item.name);
+      if (!existing.has(key)) { normalized.recipes.push(item); existing.add(key); }
+    });
+  }
+  if (previousContentVersion < 23) {
+    const existing = new Set(normalized.recipes.map(item => recipeNameKey(item.name)));
+    importedRecipes(SENIOR_SALAD_RECIPES).forEach(item => {
       const key = recipeNameKey(item.name);
       if (!existing.has(key)) { normalized.recipes.push(item); existing.add(key); }
     });
@@ -2165,6 +2173,7 @@ function refreshRecipeTags(item) {
 function occasionTagsMarkup(item) {
   return occasionTagsFor(item).map(tag=>`<span class="tag occasion-tag" data-occasion-tag="${tag}">${esc(occasionLabel(tag))}</span>`).join("");
 }
+function reviewedRecipePrice(item) { return isCuratedSeniorRecipe(item) ? priceRecipe(item) : null; }
 function renderRecipes() {
   const query = recipeQuery.trim().toLowerCase();
   const list = state.recipes.filter((item) => {
@@ -2190,7 +2199,7 @@ function renderRecipes() {
     ${list.length ? `<div class="recipe-grid">${list.map((item) => `
       <article class="recipe-entry"><a class="recipe-card" href="${recipePath(item)}" data-route>
         ${recipeVisualMarkup(item, "recipe-card-visual")}
-        <div class="recipe-card-body"><h2>${esc(item.name)}</h2><div class="recipe-meta"><span>${MEAL_LABEL[item.cat]}</span><span>~${item.cal} kcal</span><span>${item.time} min</span></div>${!isCuratedSeniorRecipe(item)?'<p class="muted">Archived · not eligible for planner</p>':""}<div class="tags">${item.tags.filter(tag=>!OCCASIONS.some(o=>o.key===tag)).slice(0, 3).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}${occasionTagsMarkup(item)}</div></div>
+        <div class="recipe-card-body"><h2>${esc(item.name)}</h2><div class="recipe-meta"><span>${MEAL_LABEL[item.cat]}</span><span>~${item.cal} kcal</span><span>${item.time} min</span>${reviewedRecipePrice(item)!==null?`<span class="recipe-card-price">${nyMoney(reviewedRecipePrice(item))} est./serving</span>`:""}</div>${!isCuratedSeniorRecipe(item)?'<p class="muted">Archived · not eligible for planner</p>':""}<div class="tags">${item.tags.filter(tag=>!OCCASIONS.some(o=>o.key===tag)).slice(0, 3).map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}${occasionTagsMarkup(item)}</div></div>
       </a>${nearbyDining.renderMeal(item, { limit: 2 })}</article>`).join("")}</div>` : `<div class="surface empty-state">${icon("ph-bowl-food")}No recipes match those filters.</div>`}`;
 }
 
@@ -2200,6 +2209,7 @@ function recipePreferenceAlternatives(item){
 }
 function renderRecipeDetail(item) {
   if (!item) return renderNotFound();
+  const estimate=reviewedRecipePrice(item);
   const calendarNotes = [...new Set([...(item.sourceNotes || []), item.sourceNote].filter(Boolean))];
   const isBodyCard = item.source === "Body Card";
   const sourceHeading = isCuratedSeniorRecipe(item) ? "Original NourishPlan recipe" : item.source === "Google Calendar" ? "Imported from Google Calendar"
@@ -2219,7 +2229,7 @@ function renderRecipeDetail(item) {
       ${sourceNote}
       ${renderRecipeHealthNote(item)}
       ${recipePreferenceAlternatives(item)}
-      <section class="surface detail-section"><h2>Ingredients</h2>${item.ingredients.map((ingredient) => `<div class="ingredient-row"><span>${esc(ingredient.name)}</span><strong>${ingredient.qty} ${esc(ingredient.unit)}</strong></div>`).join("") || '<div class="empty-state">No ingredients listed.</div>'}</section>
+      <section class="surface detail-section"><h2>Ingredients</h2>${estimate!==null?`<div class="ny-dish-price"><strong>${nyMoney(estimate)}</strong><span>est. ingredient cost per recipe serving</span></div><p class="ny-small">Metro Manila, ${PRICE_DATE}. Reference and modeled rates, not checkout quotes. <a href="/new-years-eve#ny-budget" data-route>Pricing method &amp; sources</a>.</p>`:""}${item.ingredients.map((ingredient) => `<div class="ingredient-row"><span>${esc(ingredient.name)}</span><span class="recipe-ingredient-amount"><strong>${ingredient.qty} ${esc(ingredient.unit)}</strong>${estimate!==null?`<small>${nyMoney(priceIngredient(ingredient))} est.</small>`:""}</span></div>`).join("") || '<div class="empty-state">No ingredients listed.</div>'}</section>
       <aside class="surface detail-section"><h2>Meal overview</h2>${recipeVisualMarkup(item, "recipe-detail-visual")}${nearbyDining.renderMeal(item, { limit: 6 })}<div class="grocery-bridge" style="grid-template-columns:1fr"><a href="/grocery" data-route>${icon("ph-basket")}<div><strong>Check your grocery list</strong><span>See what you already have and what to buy</span></div>${icon("ph-caret-right")}</a></div></aside>
       <section class="surface detail-section" style="grid-column:1/-1"><h2>Method</h2>${item.steps.map((step, index) => `<div class="step-row"><span class="step-number">${index + 1}</span><span>${esc(step)}</span></div>`).join("") || '<div class="empty-state">No steps listed.</div>'}</section>
     </div>`;
@@ -2282,7 +2292,7 @@ function renderNewYearDish(slot){
  return `<article class="surface ny-dish" data-ny-slot="${esc(slot.id)}" data-ny-recipe="${esc(r.name)}" data-ny-dish-cost="${batch??""}">
    <a class="ny-dish-image" href="${recipePath(r)}" data-route aria-label="Open recipe for ${esc(r.name)}">${recipeVisualMarkup(r,"ny-recipe-visual")}</a>
    <div class="ny-dish-body">
-     <div class="ny-dish-course"><span>${esc(slot.label)}</span><span>${r.tags.includes("fish")?"Fish":"Vegetarian"}</span></div>
+     <div class="ny-dish-course"><span>${esc(slot.label)}</span><span>${r.tags.includes("fish")?"Fish":"Vegetarian"}${r.tags.includes("salad")?" · Salad":""}</span></div>
      <h3>${esc(r.name)}</h3><p class="ny-meta">${r.time} min · ~${r.cal} kcal per original recipe serving</p>
      <div class="ny-dish-price"><strong>${nyMoney(batch)}</strong><span>estimated batch · ${nyMoney(perServing)} / recipe serving</span></div>
      <div class="ny-dish-controls">

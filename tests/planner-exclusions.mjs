@@ -68,7 +68,7 @@ const migrated = await loadState("saved");
 assertNoPancakes(migrated);
 assert.equal(migrated.plan["2027-01-01"].lunch, existingLunch);
 assert.equal(migrated.recipes.filter((item) => !isPlannerRecipeAllowed(item) && !(item.tags || []).includes("accompaniment")).length, 3);
-assert.equal(migrated.recipes.filter((item) => (item.tags || []).includes("accompaniment") && !isPlannerRecipeAllowed(item)).length, 7);
+assert.equal(migrated.recipes.filter((item) => (item.tags || []).includes("accompaniment") && !isPlannerRecipeAllowed(item)).length, 8);
 assertNoPancakes(await loadState("repeat"));
 console.log("Planner exclusion checks passed: fresh plans, saved and future dates, custom recipes, aliases, and repeat loads.");
 
