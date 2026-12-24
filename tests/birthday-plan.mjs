@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { birthdayMenu, birthdaySettings, birthdayRestaurants, BIRTHDAY_SLOTS } from "../lib/birthday-plan.mjs";
+import { newYearMenu, newYearGroceries } from "../lib/new-year-plan.mjs";
+import { newYearBudget, priceRecipe, restaurantEstimate } from "../lib/new-year-prices.mjs";
+import { ALL_SENIOR_RECIPES,isCuratedSeniorRecipe } from "../lib/senior-recipes.mjs";
+import { occasionTagsFor,hasChickenIngredient } from "../lib/festive-occasions.mjs";
+import { hasMilkIngredient,hasArrozCaldo } from "../lib/preference-alternatives.mjs";
+import { resolveRecipeVisual } from "../lib/recipe-photos.mjs";
+import { ingredientVisual,ingredientGuidance } from "../lib/grocery-guidance.mjs";
+const settings=birthdaySettings({guests:4});
+const menu=birthdayMenu(ALL_SENIOR_RECIPES,settings);
+assert.equal(menu.length,11);
+assert.equal(menu.filter(s=>s.group==="day").length,3);
+assert.equal(menu.filter(s=>s.group==="dinner").length,8);
+assert.ok(menu.find(s=>s.id==="main").recipe.name.includes("Chicken"));
+assert.ok(menu.find(s=>s.id==="salad").recipe.tags.includes("salad"));
+assert.equal(birthdayRestaurants(settings).length,7);
+for(const r of birthdayRestaurants(settings))assert.ok(restaurantEstimate(r.name,4).groupLow>0&&r.menu.startsWith("https://"));
+for(const vegetarian of [false,true])for(const noChicken of [false,true])for(const milkFree of [false,true]){
+ const cfg={vegetarian,noChicken,milkFree},m=birthdayMenu(ALL_SENIOR_RECIPES,cfg);
+ assert.ok(m.every(s=>s.recipe));
+ for(const s of m)for(const r of s.options){
+  assert.ok(isCuratedSeniorRecipe(r));
+  if(s.group==="dinner")assert.ok(occasionTagsFor(r).includes("birthday"),r.name);
+  if(vegetarian)assert.ok(r.tags.includes("vegetarian"));
+  if(vegetarian||noChicken)assert.ok(!hasChickenIngredient(r),r.name);
+  if(milkFree)assert.ok(!hasMilkIngredient(r),r.name);
+  if(hasMilkIngredient(r)||hasArrozCaldo(r))assert.ok(s.options.some(x=>!hasMilkIngredient(x)&&!hasArrozCaldo(x)&&x.name!==r.name),r.name);
+  assert.ok(priceRecipe(r)>0,r.name);
+  assert.ok(r.ingredients.every(([q,u,n])=>ingredientVisual(n)&&ingredientGuidance(n).status==="reviewed"),r.name);
+  assert.equal(resolveRecipeVisual({...r,ingredients:r.ingredients.map(([qty,unit,name])=>({qty,unit,name}))}).status,"reviewed",r.name);
+ }
+ const budget=newYearBudget(m,{occasion:"birthday"});
+ assert.ok(budget.complete&&budget.required>0);
+ assert.ok(Math.abs(budget.required-m.reduce((n,s)=>n+priceRecipe(s.recipe)*s.servings,0))<1e-6);
+ if(noChicken||vegetarian)assert.ok(!budget.items.some(i=>/\bchicken\b/i.test(i.name)));
+ if(vegetarian)assert.ok(birthdayRestaurants(cfg).every(r=>r.diet==="vegetarian"));
+ if(noChicken)assert.ok(birthdayRestaurants(cfg).every(r=>r.diet!=="chicken"));
+}
+const b=newYearBudget(menu,{occasion:"birthday"}), d=newYearBudget(menu,{occasion:"birthday",scope:"dinner"});
+assert.ok(b.items.some(i=>i.name==="skinless chicken breast"));
+assert.ok(b.items.find(i=>i.name==="skinless chicken breast").category.includes("chicken"));
+assert.ok(d.required<b.required);
+assert.ok(Math.abs(newYearBudget(birthdayMenu(ALL_SENIOR_RECIPES,{guests:8}),{occasion:"birthday"}).required-2*b.required)<1e-6);
+assert.ok(newYearBudget(menu,{occasion:"birthday",onHand:i=>i.qty}).missing===0);
+assert.ok(!newYearGroceries(menu).some(i=>/\bchicken\b/i.test(i.name)),"NY guard must not permit birthday chicken ingredients");
+assert.equal(newYearMenu(ALL_SENIOR_RECIPES).length,10);
+assert.ok(!newYearMenu(ALL_SENIOR_RECIPES).some(s=>hasChickenIngredient(s.recipe)));
+const modified={...menu.find(s=>s.id==="main").recipe,steps:["Fry in oil"]};
+assert.ok(birthdayMenu([...ALL_SENIOR_RECIPES.filter(r=>r.name!==modified.name),modified]).find(s=>s.id==="main").recipe.name!==modified.name);
+assert.equal(birthdaySettings({choices:{salad:"Warm Kalabasa Tofu and Quinoa Salad"}}).choices.salad,"Warm Kalabasa Tofu and Quinoa Salad");
+assert.equal(birthdaySettings({guests:999}).guests,20);
+console.log("PASS 11 birthday slots, 8 preference combinations, all option prices/images, recipe signatures, grocery reconciliation, scaling, inventory and Media Noche exclusion, 7 restaurants.");
+console.log("Default whole-day ingredient estimate:",b.required.toFixed(2),"party only:",d.required.toFixed(2),"checkout:",b.basket.toFixed(2));

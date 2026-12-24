@@ -3270,3 +3270,12 @@ html :is(.tabs,.toolbar,.filter-bar,.filters,.actions,.button-row,.dialog-action
 .salad-card-rank{font-weight:700;font-size:12px;color:var(--forest-600);display:block;margin-bottom:6px}
 .salad-detail-rank p{margin:8px 0}
 @media(max-width:760px){.salad-rank-grid{grid-template-columns:1fr}.salad-ranking-visual{height:210px}.salad-rank-content{padding:15px}}
+
+/* Birthday table uses the same functional celebration components, with its own
+   warmer festive palette and separately persisted preferences. */
+.birthday-hero{background:linear-gradient(135deg,#413252,#5d3d4a 62%,#75513f)}
+.birthday-hero .ny-date{color:#efceaa}
+.birthday-hero .ny-primary{color:#39283c;background:#f2d8b8;border-color:#f2d8b8}
+.birthday-page .ny-guidance{border-left-color:#bd8a9e}
+@media print{.birthday-hero{background:#fff!important}}
+@media screen and (min-width:901px){.birthday-page{padding-top:60px}}
