@@ -93,3 +93,15 @@ assert.match(expanded.renderControls(),/Kenny Rogers Roasters/);
 assert.match(expanded.renderControls(),/Search wider/);
 assert.match(expanded.renderControls(),/not confirmed recipe matches/);
 console.log("Expanded dining: 6 additional brands, wide provider, outage fallback, truthful general leads and no recipe-match mislabel.");
+
+const newBGC=searchOfficialRestaurants({lat:14.5509,lng:121.0512,radius:3000},{now:new Date("2026-12-24T04:00:00Z")});
+const newSouth=searchOfficialRestaurants({lat:14.43331,lng:121.0121,radius:5000},{now:new Date("2026-12-24T04:00:00Z")});
+const newEvia=searchOfficialRestaurants({lat:14.37602,lng:121.01150,radius:1000},{now:new Date("2026-12-24T04:00:00Z")});
+const combine=r=>[...r.places,...r.nearbyPlaces];
+assert.ok(combine(newBGC).some(p=>p.brand==="Heybo" && p.openNow===true));
+assert.ok(combine(newBGC).some(p=>p.id==="extra-salad-uptown"));
+assert.ok(combine(newBGC).some(p=>p.id==="extra-mesa-venice" && p.openNow===null));
+assert.ok(combine(newSouth).some(p=>p.id==="extra-mesa-south" && p.openNow===null));
+assert.ok(combine(newSouth).some(p=>p.id==="extra-salad-atc"));
+assert.ok(combine(newEvia).some(p=>p.id==="extra-mesa-evia" && p.openNow===true));
+console.log("Heybo, MESA and SaladStop branch coverage passed.");
