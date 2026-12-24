@@ -456,7 +456,7 @@ function dedupeRecipes(recipes) {
 function recipeVisualMarkup(item, className = "", { mini = false } = {}) {
   const visual = resolveRecipeVisual(item);
   const generated=automaticDishImages.state(item);
-  if (!visual.src && generated?.status === "ready") return `<span class="recipe-visual ${className} ${mini?"mini":""}" role="img" aria-label="${esc((generated.source==="manual"?"User-provided finished-dish image: ":"AI-generated finished-dish preview: ")+item.name)}" data-recipe-visual="${esc(item.name)}" data-visual-kind="${generated.source==="manual"?"attached-preview":"generated-preview"}"><img src="${esc(generated.image)}" alt="" loading="lazy"/><small class="visual-caption">${generated.source==="manual"?"Attached dish image":"AI dish preview"}</small></span>`;
+  if (!visual.src && generated?.status === "ready") return `<span class="recipe-visual ${className} ${mini?"mini":""}" role="img" aria-label="${esc((generated.source==="manual"?"User-provided finished-dish image: ":"AI-generated finished-dish preview: ")+item.name)}" data-recipe-visual="${esc(item.name)}" data-visual-kind="${generated.source==="manual"?"attached-preview":"generated-preview"}"><img src="${esc(generated.image)}" alt="" loading="lazy"/><small class="visual-caption">${generated.source==="manual"?"Attached dish image":generated.source==="included"?"Included ChatGPT image":"AI dish preview"}</small></span>`;
   const label = `${visual.label}: ${item?.name || "Recipe"}`;
   const attributes = `class="recipe-visual ${className} ${mini ? "mini" : ""}" role="img" aria-label="${esc(label)}" title="${esc(label)}" data-recipe-visual="${esc(item?.name || "")}" data-visual-kind="${visual.kind}"`;
   if (!visual.src && item?.intakeDraft) {
@@ -1081,8 +1081,50 @@ const automaticDishImages=createAutomaticDishImages({
 function automaticDishImageMarkup(item){
  const job=automaticDishImages.state(item);
  if(!job)return "";
- const message=job.status==="ready"&&job.source==="manual"?"Attached finished-dish image · saved on this device.":DISH_IMAGE_STATUS[job.status];
+ const message=job.status==="ready"&&job.source==="manual"?"Attached finished-dish image · saved on this device.":job.status==="ready"&&job.source==="included"?"Included ChatGPT finished-dish preview · visually checked; saved on this device.":DISH_IMAGE_STATUS[job.status];
  return `<div class="dish-image-tools"><p class="dish-image-status" data-dish-image-status="${esc(job.status)}" role="status">${esc(message)}</p>${job.status!=="ready"?`<button type="button" class="button secondary" data-dish-prompt="${esc(item.id)}">Copy image prompt</button><label class="form-field dish-image-upload">Attach matching finished-dish image<input type="file" accept="image/jpeg,image/png,image/webp" data-dish-upload="${esc(item.id)}" /><small>Use an image you created or have permission to use. Confirm visually that it shows the listed cooked dish; it stays on this device.</small></label>`:""}</div>`;
+}
+
+function dishImageQueueMarkup(){
+ const jobs=automaticDishImages.requests();
+ return `<details class="surface dish-image-queue" ${jobs.length?"open":""} data-dish-queue>
+  <summary><strong>Finished-dish image requests</strong> <span data-dish-queue-count="${jobs.length}">${jobs.length} pending on this device</span></summary>
+  <p>Free or included ChatGPT generation only. These are opted-in private drafts, not public recipes. No paid generation is enabled. The queue can be processed from ChatGPT when this device and included image generation are available.</p>
+  ${jobs.length?jobs.map(job=>`<article class="dish-image-queue-row" data-dish-queue-job="${esc(job.recipeId)}"><h3>${esc(job.name)}</h3><p>${esc(DISH_IMAGE_STATUS[job.status]||DISH_IMAGE_STATUS.queued)}</p><label class="form-field">Exact image request<textarea readonly rows="3" data-dish-request-json="${esc(job.recipeId)}">${esc(JSON.stringify({recipeId:job.recipeId,requestKey:job.requestKey,prompt:job.prompt}))}</textarea></label><button class="button secondary" type="button" data-dish-import="${esc(job.recipeId)}">Import included ChatGPT image</button></article>`).join(""):'<p data-dish-queue-empty>No opted-in draft image requests are pending in this device’s current recipe collection.</p>'}
+ </details>`;
+}
+async function normalizeIncludedImage(data){
+ if(typeof data!=="string"||data.length>2_800_000)throw Error("Image too large");
+ const matched=data.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);if(!matched)throw Error("Invalid image");
+ const bytes=Uint8Array.from(atob(matched[2]),c=>c.charCodeAt(0));
+ const bitmap=await createImageBitmap(new Blob([bytes],{type:"image/"+matched[1]}));
+ try{
+  if(bitmap.width<200||bitmap.height<200)throw Error("Image too small");
+  const scale=Math.min(1,900/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement("canvas");
+  canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+  canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+  return canvas.toDataURL("image/webp",0.82);
+ }finally{bitmap.close();}
+}
+function openIncludedImageImport(id){
+ const job=automaticDishImages.requests().find(r=>r.recipeId===id);
+ if(!job){toast("This image request is no longer pending");return;}
+ openModal(`<h2>Import included ChatGPT image</h2><p>${esc(job.name)} · private local preview</p><p>Paste the generated result JSON containing recipeId, requestKey and an image data URL. Only a completed image that visually matches this exact dish should be attached.</p><label class="form-field">Generated result JSON<textarea id="includedDishResult" rows="5" placeholder="Paste result JSON"></textarea></label><label class="form-field dish-image-optin"><span><input type="checkbox" id="includedDishConfirmed"/> I checked the finished image against the listed ingredients and cooking method.</span></label><div class="modal-actions"><button type="button" class="button secondary" data-close-modal-secondary>Cancel</button><button type="button" class="button" data-import-included-result>Attach included image</button></div>`);
+ $("[data-close-modal-secondary]").onclick=closeModal;
+ $("[data-import-included-result]").onclick=async()=>{
+  const button=$("[data-import-included-result]");
+  if(!$("#includedDishConfirmed").checked){toast("Confirm the visual match first");return;}
+  button.disabled=true;
+  try{
+   const raw=$("#includedDishResult").value;if(raw.length>2_850_000)throw Error();
+   const result=JSON.parse(raw);
+   if(result.recipeId!==job.recipeId||result.requestKey!==job.requestKey)throw Error();
+   result.image=await normalizeIncludedImage(result.image);
+   if(!await automaticDishImages.acceptIncludedResult(result))throw Error();
+   closeModal();render();toast("Included ChatGPT image attached to the exact recipe");
+  }catch{toast("This result is invalid, stale, already processed, or could not be saved. Check the exact request and image.");}
+  finally{if(button.isConnected)button.disabled=false;}
+ };
 }
 
 const save = () => {
@@ -1621,6 +1663,7 @@ function render() {
   else body = renderNotFound();
   $("#app").innerHTML = shell(route, body);
   wire(route);
+  $$("[data-dish-import]").forEach(button=>button.addEventListener("click",()=>openIncludedImageImport(button.dataset.dishImport)));
   $$("[data-dish-prompt]").forEach(button=>button.addEventListener("click",async()=>{
    const prompt=automaticDishImages.prompt(recipeById(button.dataset.dishPrompt));if(!prompt)return;
    try{await navigator.clipboard.writeText(prompt);toast("Image prompt copied. Paste it into ChatGPT image generation.");}
@@ -2448,6 +2491,7 @@ function renderRecipes() {
   return `
     ${heading("Recipes", "Browse reviewed reflux-conscious meals for older adults, with measured ingredients and cooking instructions. Individual tolerance varies; nutrition estimates are not medical advice.", actions)}
     ${nutritionGuidanceMarkup()}
+    ${dishImageQueueMarkup()}
     <div class="page-controls recipe-collection-controls"><div class="filter-row" role="group" aria-label="Recipe collection">${[["senior","Reviewed reflux-conscious"],["vegetarian","Vegetarian"],["fish","Fish"],["salmon","Salmon"],["chicken","Chicken"],["archive","Archived / drafts · not for planner"]].map(([value,label]) => { const count=state.recipes.filter(r=>value==="archive"?!isCuratedSeniorRecipe(r):isCuratedSeniorRecipe(r)&&(value==="senior"||r.tags.includes(value))).length;return `<button class="chip ${recipeCollection===value?"active":""}" type="button" aria-pressed="${recipeCollection===value}" data-recipe-collection="${value}">${label} (${count})</button>`; }).join("")}</div>
       ${recipeCollection==="archive"?'<p class="diabetes-planner-note">Archived recipes and custom drafts cannot be selected in the reviewed planner. Drafts receive preliminary rankings, prices and suggested celebration tags. Open an original recipe for its seasoning cautions and a reviewed alternative.</p>':""}
       <div class="filter-row" role="group" aria-label="Reviewed recipe course">${[["all","All courses"],["main","Mains"],["pasta","Pasta"],["noodles","Noodles"],["soup","Soups"],["side","Sides"],["salad","Salads"],["appetizer","Appetizers"],["dessert","Desserts"],["beverage","Drinks"],["sauce","Sauces"]].map(([value,label]) => `<button class="chip ${recipeKind === value ? "active" : ""}" type="button" aria-pressed="${recipeKind === value}" data-recipe-kind="${value}">${label}</button>`).join("")}</div>

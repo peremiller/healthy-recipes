@@ -57,4 +57,7 @@ export async function handleRecipeImage(request,{config=dishImageConfig(),fetchI
   return json({status:'failed'},502);
  }
 }
-export default {fetch:handleRecipeImage};
+// Production is intentionally free/included-only. Even a misconfigured paid
+// credential or environment flag cannot activate metered generation. The
+// website receives included ChatGPT results through the local handoff instead.
+export default {fetch:(request)=>handleRecipeImage(request,{config:{enabled:false}})};

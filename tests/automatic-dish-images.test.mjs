@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {dishImageInput,dishImageKey,dishImagePrompt} from '../lib/dish-image-request.mjs';
 import {createAutomaticDishImages} from '../lib/automatic-dish-images.mjs';
-import {handleRecipeImage,dishImageConfig} from '../api/recipe-image.js';
+import productionImageAPI,{handleRecipeImage,dishImageConfig} from '../api/recipe-image.js';
 import {generateDishImage} from '../server/dish-image-provider.mjs';
 const item={id:'x',name:'Steamed tofu bowl',intakeDraft:true,autoDishImage:true,ingredients:[{name:'firm tofu',qty:150,unit:'g'},{name:'sayote',qty:1,unit:'cup'}],steps:['Steam tofu and sayote until tender.'],privateNote:'secret',image:''};
 const newResponse=(value,status=200)=>Response.json(value,{status});
@@ -72,4 +72,28 @@ test('configured client posts recipe once then reuses exact signature, keeps unc
  const controller=createAutomaticDishImages({getRecipes:()=>recipes,getToken:async()=> 'token',cache,fetchImpl});
  await controller.refresh();await controller.refresh();assert.equal(controller.state(recipes[0]).status,'ready');assert.equal(posts,1);
  recipes[0].intakeDraft=false;assert.equal(controller.state(recipes[0]),null);
+});
+
+test('included ChatGPT handoff lists exact opted-in drafts, prevents wrong/stale/duplicate imports, and persists with no paid calls',async()=>{
+ const recipes=[base(),{...base(),id:'no-opt-in',autoDishImage:false}],store=new Map();let calls=0;
+ const controller=createAutomaticDishImages({getRecipes:()=>recipes,getToken:async()=>{throw Error('must not sign in');},cache:async(k,v)=>{if(v===undefined)return store.get(k);store.set(k,v);return true;},fetchImpl:async(url,opts)=>{assert.notEqual(opts?.method,'POST');calls++;return newResponse({enabled:false});}});
+ await controller.refresh();
+ const [job]=controller.requests();assert.equal(controller.requests().length,1);assert.equal(job.recipeId,'x');assert.equal(job.status,'disabled');assert.match(job.prompt,/FINISHED dish/);
+ assert.equal(await controller.acceptIncludedResult({recipeId:'no-opt-in',requestKey:job.requestKey,image:mockImage}),false);
+ assert.equal(await controller.acceptIncludedResult({recipeId:job.recipeId,requestKey:'wrong key',image:mockImage}),false);
+ assert.equal(await controller.acceptIncludedResult({recipeId:job.recipeId,requestKey:job.requestKey,image:'https://not-an-image.test'}),false);
+ const result={recipeId:job.recipeId,requestKey:job.requestKey,image:mockImage};
+ assert.equal(await controller.acceptIncludedResult(result),true);assert.equal(controller.requests().length,0);assert.equal(controller.state(recipes[0]).source,'included');
+ assert.equal(await controller.acceptIncludedResult(result),false);assert.equal(calls,1);
+ const other=createAutomaticDishImages({getRecipes:()=>recipes,getToken:async()=>null,cache:async(k)=>store.get(k),fetchImpl:async()=>{throw Error('cached result must not re-request');}});
+ await other.refresh();assert.equal(other.state(recipes[0]).source,'included');assert.equal(other.requests().length,0);
+ recipes[0].steps=['Poach until tender.'];assert.equal(other.requests().length,1);assert.notEqual(other.requests()[0].requestKey,job.requestKey);
+ assert.equal(await other.acceptIncludedResult(result),false);
+});
+
+test('deployed API is hard-disabled for metered generation independent of environment flags',async()=>{
+ const result=await productionImageAPI.fetch(new Request('https://example.test/api/recipe-image'));
+ assert.deepEqual(await result.json(),{enabled:false});
+ const post=await productionImageAPI.fetch(req());
+ assert.equal(post.status,503);assert.equal((await post.json()).status,'disabled');
 });

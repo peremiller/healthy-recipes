@@ -55,6 +55,19 @@ try{
   assert.match(await page.locator('[data-recipe-intake]').innerText(),/missing unknown stock/);
   assert.equal(await page.locator('.recipe-detail-visual[data-visual-kind="attached-preview"]').count(),0);
   assert.equal(providerPosts,0);
+  await page.goto('http://127.0.0.1:'+server.address().port+'/recipes');
+  await page.locator('[data-dish-queue-count="1"]').waitFor();
+  const request=JSON.parse(await page.locator('[data-dish-request-json]').inputValue());
+  assert.match(request.prompt,/skinless chicken breast/);
+  await page.locator('[data-dish-import]').click();
+  await page.locator('#includedDishResult').fill(JSON.stringify({recipeId:request.recipeId,requestKey:request.requestKey,image:'data:image/png;base64,'+fixture}));
+  await page.locator('#includedDishConfirmed').check();
+  await page.locator('[data-import-included-result]').click();
+  await page.locator('[data-dish-queue-count="0"]').waitFor();
+  assert.equal(providerPosts,0);
+  await page.reload();
+  await page.locator('[data-dish-queue-count="0"]').waitFor();
+
   assert.equal(await page.locator('.detail-title [data-occasion-tag]').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   assert.deepEqual(errors,[]);
