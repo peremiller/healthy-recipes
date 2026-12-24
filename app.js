@@ -13,6 +13,7 @@ import { createNearbyDining } from "./lib/nearby-dining.mjs";
 import { resolveRecipeVisual, recipeVisualSignature } from "./lib/recipe-photos.mjs";
 import { SENIOR_RECIPE_DEFINITIONS, SENIOR_PROTEIN_RECIPES, SENIOR_SALAD_RECIPES, SALMON_RECIPES, ALL_SENIOR_RECIPES, SENIOR_GUIDANCE, isCuratedSeniorRecipe, isSeniorMealCandidate, refluxConsiderations, migrateRecipeSeasoning } from "./lib/senior-recipes.mjs";
 import { rankSalads, saladAssessment } from "./lib/salad-ranking.mjs";
+import { MEAL_RANKING_SOURCES, MEAL_RANK_GROUPS, MEAL_RANK_FILTERS, mealRankAssessment, rankAllMeals, filterMealRanks } from "./lib/meal-ranking.mjs";
 import { birthdaySettings, birthdayMenu, birthdayRestaurants } from "./lib/birthday-plan.mjs";
 import { newYearSettings, newYearMenu, GROCERY_GROUPS, BIRTHDAY_GROCERY_GROUPS, NEW_YEAR_RESTAURANTS, rankNewYearRecipes } from "./lib/new-year-plan.mjs";
 import { PRICE_DATE, PRICE_SOURCES, priceRecipe, priceIngredient, newYearBudget, restaurantEstimate } from "./lib/new-year-prices.mjs";
@@ -1107,6 +1108,8 @@ let plannerMode = typeof window !== "undefined" && window.matchMedia?.("(max-wid
 let weekOffset = 0;
 let dayDate = todayISO();
 let recipeQuery = "";
+let mealRankFilters = {query:"",role:"all",diet:"all",occasion:"all"};
+let mealRankArchiveOpen = false;
 let recipeCat = "all";
 let recipeCollection = "senior";
 let recipeKind = "all";
@@ -1155,6 +1158,7 @@ const NAV = [
   { key: "daily-wellness", path: "/daily-wellness", label: "Meals + Exercises", icon: "ph-heartbeat" },
   { key: "meal-map", path: "/planner/visualization", label: "3D Meal Map", icon: "ph-cube" },
   { key: "recipes", path: "/recipes", label: "Recipes", icon: "ph-bowl-food" },
+  { key: "meal-ranking", path: "/meal-ranking", label: "Meal Rankings", icon: "ph-trophy" },
   { key: "salad-ranking", path: "/salad-ranking", label: "Salad Rankings", icon: "ph-list-checks" },
   { key: "inventory", path: "/inventory", label: "Inventory", icon: "ph-archive" },
   { key: "grocery", path: "/grocery", label: "Grocery", icon: "ph-shopping-cart-simple" },
@@ -1430,6 +1434,7 @@ function routeState() {
   if (path === "/birthday") return { section: "birthday" };
   if (path === "/daily-wellness") return { section: "daily-wellness" };
   if (path === "/planner/visualization") return { section: "meal-map" };
+  if (path === "/meal-ranking") return { section: "meal-ranking" };
   if (path === "/salad-ranking") return { section: "salad-ranking" };
   if (path === "/recipes") return { section: "recipes" };
   if (path.startsWith("/recipes/")) {
@@ -1538,6 +1543,7 @@ function render() {
   else if (route.section === "birthday") body = renderBirthdayPlan();
   else if (route.section === "daily-wellness") body = renderDailyWellness();
   else if (route.section === "meal-map") body = renderMealVisualization();
+  else if (route.section === "meal-ranking") body = renderMealRanking();
   else if (route.section === "salad-ranking") body = renderSaladRanking();
   else if (route.section === "recipes") body = renderRecipes();
   else if (route.section === "inventory") body = renderInventory();
@@ -2215,6 +2221,39 @@ function occasionTagsMarkup(item) {
   return occasionTagsFor(item).map(tag=>`<span class="tag occasion-tag" data-occasion-tag="${tag}">${esc(occasionLabel(tag))}</span>`).join("");
 }
 function reviewedRecipePrice(item) { return isCuratedSeniorRecipe(item) ? priceRecipe(item) : null; }
+function mealRankCard({recipe:r,assessment:a}) {
+  return `<article class="surface salad-rank-card meal-rank-card" data-meal-rank="${a.rank}" data-meal-rank-name="${esc(r.name)}">
+    <a class="salad-rank-photo" href="${recipePath(r)}" data-route aria-label="View ${esc(r.name)}">${recipeVisualMarkup(r,"meal-ranking-visual")}<span class="salad-rank-badge" aria-label="Overall rank ${a.rank}">#${a.rank}</span></a>
+    <div class="salad-rank-content"><div class="salad-rank-meta"><span>${a.group==="meal"?`#${a.categoryRank} ${esc(MEAL_LABEL[a.category])} · #${a.groupRank} complete meal`:`#${a.groupRank} ${esc(MEAL_RANK_GROUPS.find(g=>g.id===a.group).label.toLowerCase())}`}</span><span>${nyMoney(priceRecipe(r))} est./serving · ${r.time} min</span></div>
+    <h3><a href="${recipePath(r)}" data-route>${esc(r.name)}</a></h3>
+    <p><strong>Health benefits:</strong> ${esc(a.benefits)}</p>
+    <p><strong>Reflux &amp; senior considerations:</strong> ${esc(a.cautions)}</p>
+    <div class="tags"><span class="tag">${r.tags.includes("fish")?"Fish":r.tags.includes("chicken")?"Chicken":"Vegetarian"}</span>${r.tags.includes("salad")?'<span class="tag">Salad</span>':""}${occasionTagsMarkup(r)}</div>
+    <a class="button secondary salad-rank-link" href="${recipePath(r)}" data-route>Ingredients &amp; recipe ${icon("ph-arrow-right")}</a></div></article>`;
+}
+function renderMealRanking() {
+  const all=rankAllMeals(state.recipes);
+  const reviewed=all.filter(x=>x.assessment), archive=all.filter(x=>!x.assessment);
+  const visible=filterMealRanks(reviewed,mealRankFilters);
+  const archivedMatches=filterMealRanks(archive,{query:mealRankFilters.query});
+  const selects=[["role","Meal role",MEAL_RANK_FILTERS],["diet","Recipe type",[["all","All types"],["vegetarian","Vegetarian"],["fish","Fish"],["salmon","Salmon"],["chicken","Chicken"],["salad","Salad"]]],["occasion","Occasion",[["all","All occasions"],...OCCASIONS.map(o=>[o.key,o.label])]]];
+  return `${heading("Meal rankings","Compare recipes for older adults with acid reflux, balanced nutrition and appropriate weight management.")}
+    <div class="meal-ranking-page">
+    <section class="surface salad-ranking-intro"><h2>How to use the ranking</h2>
+      <div class="meal-rank-summary"><div><strong>${all.length}</strong><span>All recipes</span></div><div><strong>${reviewed.length}</strong><span>Reviewed &amp; ranked</span></div><div><strong>${archive.length}</strong><span>Archived / unassessed</span></div></div>
+      <p>Complete meals rank first; accompaniments have their own ranks. Personal reflux triggers vary, and lower rank does not mean unhealthy.</p>
+      <details class="ny-ranking-method"><summary>Ranking criteria, health guidance &amp; sources</summary><ul><li>Reflux considerations: mild preparation, common trigger ingredients and individual tolerance.</li><li>Balanced nutrition: meaningful protein, cooked produce, fiber and nourishing energy sources.</li><li>Senior suitability: gentle texture, safe preparation and practical meal role.</li><li>Weight management: satisfying, adequately nourishing meals; no points for lower calories, no restriction target.</li></ul><p>Editorial meal-planning priority for exact reviewed recipes, not a clinical health score, verified nutrient analysis or a guarantee of reflux safety. Preserve adequate food, protein and hydration; consider intentional weight loss only when clinically appropriate with a clinician or dietitian. Do not skip meals or replace them with low-calorie beverages. Consider smaller comfortable meals and avoiding meals close to lying down if nighttime reflux occurs.</p><p class="salad-source-links"><a href="${MEAL_RANKING_SOURCES.reflux}" target="_blank" rel="noopener noreferrer">NIDDK reflux</a> · <a href="${MEAL_RANKING_SOURCES.olderAdults}" target="_blank" rel="noopener noreferrer">NIA older adult nutrition</a> · <a href="${MEAL_RANKING_SOURCES.weight}" target="_blank" rel="noopener noreferrer">NIDDK healthy weight</a> · <a href="${MEAL_RANKING_SOURCES.foodSafety}" target="_blank" rel="noopener noreferrer">Food safety for older adults</a></p></details>
+      <p class="muted">Recipe illustrations · Metro Manila estimates (${PRICE_DATE}), not checkout quotes.</p>
+    </section>
+    <section class="surface meal-rank-controls" aria-label="Filter meal rankings"><div class="meal-rank-filter-grid"><label for="mealRankSearch">Search recipes or ingredients<input id="mealRankSearch" class="search-input" type="search" placeholder="e.g. salmon, tofu, squash" value="${esc(mealRankFilters.query)}"></label>${selects.map(([key,label,options])=>`<label for="mealRank-${key}">${label}<select id="mealRank-${key}" data-meal-rank-filter="${key}">${options.map(([v,l])=>`<option value="${esc(v)}" ${mealRankFilters[key]===v?"selected":""}>${esc(l)}</option>`).join("")}</select></label>`).join("")}</div><div class="meal-rank-filter-end"><p class="muted" aria-live="polite" data-meal-rank-count>${visible.length} matching reviewed recipes · ranks stay fixed</p><button class="button secondary" type="button" data-reset-meal-rank>Reset filters</button></div></section>
+    ${MEAL_RANK_GROUPS.map(group=>{const rows=visible.filter(x=>x.assessment.group===group.id);return rows.length?`<section class="meal-rank-group" data-meal-rank-group="${group.id}"><div class="meal-rank-group-head"><h2>${esc(group.label)} (${rows.length})</h2><p>${esc(group.description)}</p></div><div class="salad-rank-grid">${rows.map(mealRankCard).join("")}</div></section>`:"";}).join("")||'<div class="surface empty-state">No reviewed recipes match these filters. Try another search or reset the filters.</div>'}
+    <details class="surface meal-rank-archive" data-meal-rank-archive ${mealRankArchiveOpen||mealRankFilters.query?"open":""}><summary>Archived or unassessed recipes (${archive.length})</summary><p>Listed for completeness, searchable by name or ingredients, not ranked or eligible for the planner. They may contain triggers; lack of an ingredient warning is not proof of suitability. Role, recipe-type and occasion filters apply only to reviewed recipes.</p><p class="muted">${archivedMatches.length} matching archived recipes</p><ul class="meal-rank-archive-list">${archivedMatches.map(({recipe:r,flags,seasoningCautions})=>`<li>${recipeVisualMarkup(r,"meal-archive-thumb",{mini:true})}<div><a href="${recipePath(r)}" data-route>${esc(r.name)}</a><small>${esc([...new Set([...flags,...seasoningCautions])].join("; ")||"Not assessed for senior reflux suitability.")}</small></div></li>`).join("")}</ul>${archivedMatches.length?"":"<p>No archived recipes match this search.</p>"}</details>
+    </div>`;
+}
+function mealRankingDetailMarkup(item){
+  const a=mealRankAssessment(item);
+  return `<section class="surface detail-section meal-detail-rank" style="grid-column:1/-1"><h2>${a?`Meal ranking · #${a.rank}`:"Meal ranking · Not assessed"}</h2>${a?`<p><strong>Within role:</strong> #${a.groupRank} ${esc(MEAL_RANK_GROUPS.find(g=>g.id===a.group).label.toLowerCase())}${a.group==="meal"?` · #${a.categoryRank} ${esc(MEAL_LABEL[a.category].toLowerCase())}`:""}</p><p><strong>Health benefits:</strong> ${esc(a.benefits)}</p><p><strong>Consider:</strong> ${esc(a.cautions)}</p>`:"<p>Not ranked or recommended for the reviewed senior meal plan. The original recipe may contain reflux triggers, or its ingredients or method may have changed.</p>"}<a href="/meal-ranking" data-route data-meal-rank-all>Compare all meal rankings</a></section>`;
+}
 function renderSaladRanking() {
   const all=rankSalads(state.recipes);
   const reviewed=all.filter(x=>x.assessment);
@@ -2226,7 +2265,7 @@ function renderSaladRanking() {
     <p><strong>Health benefits:</strong> ${esc(a.benefits)}</p>
     <p><strong>Reflux &amp; senior considerations:</strong> ${esc(a.cautions)}</p>
     <div class="tags">${occasionTagsMarkup(r)}</div><a class="button secondary salad-rank-link" href="${recipePath(r)}" data-route>Ingredients &amp; recipe ${icon("ph-arrow-right")}</a></div></article>`).join("");
-  return `${heading("Salad rankings","Compare all current salads for older adults with acid reflux.")}
+  return `${heading("Salad rankings","Compare all current salads for older adults with acid reflux.",'<a class="button secondary" href="/meal-ranking" data-route>All meal rankings</a>')}
     <div class="salad-ranking-page"><section class="surface salad-ranking-intro"><h2>How to use this ranking</h2><p><strong>${reviewed.length} reviewed original recipes</strong> · ${unranked.length} archived or not assessed</p><p>Balanced, gently cooked main dishes come first. Sides and desserts complement meals. Personal reflux triggers vary; ranks are meal-planning guidance, not clinical scores.</p><details class="ny-ranking-method"><summary>Ranking criteria, health guidance &amp; sources</summary><p>Prioritize mild cooking, lean or plant protein, cooked produce, nourishing grains and comfortable texture. Higher-fat dishes or ingredients that may cause bloating are placed lower. The order is editorial, not a laboratory nutrient analysis. Sides and desserts are not inherently less healthy.</p><p>Choose foods and portions that you tolerate; do not use a salad ranking to restrict calories or replace adequate meals. Ask a clinician or dietitian about intentional weight loss, special dietary needs or swallowing problems.</p><p class="salad-source-links"><a href="${SENIOR_GUIDANCE.reflux}" target="_blank" rel="noopener noreferrer">NIDDK reflux guidance</a> · <a href="${SENIOR_GUIDANCE.nutrition}" target="_blank" rel="noopener noreferrer">NIA older-adult nutrition guidance</a></p></details><p class="muted">Recipe illustrations · Metro Manila estimates (${PRICE_DATE}), not checkout quotes.</p></section>
     <div class="salad-rank-grid">${rows||'<p>No assessed salads are available.</p>'}</div>
     <section class="surface salad-ranking-intro"><h2>Archived or unassessed salads (${unranked.length})</h2><p>Listed for completeness, not recommended or ranked. Archived recipes are excluded from the planner and may contain reflux triggers. Changes to reviewed ingredients or methods require a new assessment.</p>${unranked.length?`<ul class="salad-unranked">${unranked.map(({recipe:r,flags})=>`<li><a href="${recipePath(r)}" data-route>${esc(r.name)}</a><small>${esc(flags.length?flags.join("; "):"Not reviewed; absence of a flagged ingredient does not establish suitability.")}</small></li>`).join("")}</ul>`:'<p>No unassessed salads.</p>'}</section></div>`;
@@ -2239,7 +2278,7 @@ function renderRecipes() {
     return matchesCategory && (recipeCollection === "archive" ? !isCuratedSeniorRecipe(item) : isCuratedSeniorRecipe(item) && (recipeCollection === "senior" || item.tags.includes(recipeCollection))) && (recipeKind === "all" || (recipeKind === "salad" ? item.tags.includes("salad") : isCuratedSeniorRecipe(item) && item.tags.includes(recipeKind))) && (recipeOccasion === "all" || occasionTagsFor(item).includes(recipeOccasion)) && (!query || haystack.includes(query));
   });
   if(recipeKind==="salad"&&recipeCollection!=="archive") list.sort((a,b)=>(saladAssessment(a)?.rank??Infinity)-(saladAssessment(b)?.rank??Infinity));
-  const actions = `<div class="new-year-planner-actions"><a class="button secondary" href="/birthday" data-route>Birthday plan</a><a class="button secondary" href="/salad-ranking" data-route>Salad rankings</a><a class="button secondary" href="/new-years-eve#ny-ranking" data-route>New Year’s Eve ranking</a><button class="button" type="button" data-new-recipe>${icon("ph-plus")} Add Recipe</button></div>`;
+  const actions = `<div class="new-year-planner-actions"><a class="button secondary" href="/meal-ranking" data-route>All meal rankings</a><a class="button secondary" href="/birthday" data-route>Birthday plan</a><a class="button secondary" href="/salad-ranking" data-route>Salad rankings</a><a class="button secondary" href="/new-years-eve#ny-ranking" data-route>New Year’s Eve ranking</a><button class="button" type="button" data-new-recipe>${icon("ph-plus")} Add Recipe</button></div>`;
   return `
     ${heading("Recipes", "Browse reviewed reflux-conscious meals for older adults, with measured ingredients and cooking instructions. Individual tolerance varies; nutrition estimates are not medical advice.", actions)}
     ${nutritionGuidanceMarkup()}
@@ -2287,6 +2326,7 @@ function renderRecipeDetail(item) {
       ${sourceNote}
       ${renderRecipeHealthNote(item)}
       ${recipeSeasoningMarkup(item)}
+      ${mealRankingDetailMarkup(item)}
       ${saladAssessment(item)?`<section class="surface detail-section salad-detail-rank" style="grid-column:1/-1"><h2>Salad ranking · #${saladAssessment(item).rank}</h2><p><strong>Why it ranks here:</strong> ${esc(saladAssessment(item).benefits)}</p><p><strong>Consider:</strong> ${esc(saladAssessment(item).cautions)}</p><a href="/salad-ranking" data-route>Compare all salads</a></section>`:""}
       ${recipePreferenceAlternatives(item)}
       <section class="surface detail-section"><h2>Ingredients</h2>${estimate!==null?`<div class="ny-dish-price"><strong>${nyMoney(estimate)}</strong><span>est. ingredient cost per recipe serving</span></div><p class="ny-small">Metro Manila, ${PRICE_DATE}. Reference and modeled rates, not checkout quotes. <a href="/new-years-eve#ny-budget" data-route>Pricing method &amp; sources</a>.</p>`:""}${item.ingredients.map((ingredient) => `<div class="ingredient-row"><span>${esc(ingredient.name)}</span><span class="recipe-ingredient-amount"><strong>${ingredient.qty} ${esc(ingredient.unit)}</strong>${estimate!==null?`<small>${nyMoney(priceIngredient(ingredient))} est.</small>`:""}</span></div>`).join("") || '<div class="empty-state">No ingredients listed.</div>'}</section>
@@ -3111,6 +3151,12 @@ function movePurchasedToInventory() {
 
 function wire(route) {
   nearbyDining.wire();
+  if(route.section==="meal-ranking"){
+    $$("[data-meal-rank-filter]").forEach(select=>select.addEventListener("change",()=>{mealRankFilters[select.dataset.mealRankFilter]=select.value;render();}));
+    $("#mealRankSearch")?.addEventListener("input",event=>{mealRankFilters.query=event.target.value;const cursor=event.target.selectionStart;render();const input=$("#mealRankSearch");input?.focus();input?.setSelectionRange(cursor,cursor);});
+    $("[data-reset-meal-rank]")?.addEventListener("click",()=>{mealRankFilters={query:"",role:"all",diet:"all",occasion:"all"};mealRankArchiveOpen=false;render();});
+    $("[data-meal-rank-archive]")?.addEventListener("toggle",event=>{mealRankArchiveOpen=event.target.open;});
+  }
   if(route.section==="new-years-eve"||route.section==="birthday")wireNewYearPlan(route.section==="birthday");
   $$('[data-route]').forEach((link) => {
     link.addEventListener("click", (event) => {

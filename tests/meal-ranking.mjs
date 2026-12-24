@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {ALL_SENIOR_RECIPES,isSeniorMealCandidate} from '../lib/senior-recipes.mjs';
+import {occasionTagsFor} from '../lib/festive-occasions.mjs';
+import {MEAL_RANKING,rankAllMeals,mealRankAssessment,filterMealRanks} from '../lib/meal-ranking.mjs';
+import {resolveRecipeVisual} from '../lib/recipe-photos.mjs';
+import {priceRecipe} from '../lib/new-year-prices.mjs';
+const rows=rankAllMeals(ALL_SENIOR_RECIPES.map(r=>({...r,ingredients:r.ingredients.map(([qty,unit,name])=>({qty,unit,name}))})));
+assert.equal(rows.length,75);
+assert.deepEqual(rows.map(r=>r.assessment.rank),Array.from({length:75},(_,i)=>i+1));
+assert.equal(rows.filter(r=>r.assessment.group==='meal').length,56);
+assert.equal(rows.filter(r=>r.assessment.group!=='meal').length,19);
+assert.ok(rows.every(r=>r.assessment.benefits&&r.assessment.cautions));
+assert.ok(rows.every(r=>r.assessment.group==='meal' ? isSeniorMealCandidate(r.recipe) || r.recipe.tags.includes('accompaniment')===false : true));
+assert.ok(rows.every(r=>resolveRecipeVisual(r.recipe).src));
+assert.ok(rows.every(r=>Number.isFinite(priceRecipe(r.recipe))));
+for(const role of ['meal','breakfast','lunch','dinner','snack','side','sauce','drink']){
+ const matches=filterMealRanks(rows,{role});
+ assert.ok(matches.length>0);
+ assert.ok(matches.every(r=>r.assessment.category===role||r.assessment.group===role));
+}
+for(const diet of ['fish','chicken','vegetarian','salad'])assert.ok(filterMealRanks(rows,{diet}).every(r=>r.recipe.tags.includes(diet)));
+for(const occasion of ['media-noche','birthday'])assert.ok(filterMealRanks(rows,{occasion}).every(r=>occasionTagsFor(r.recipe).includes(occasion)));
+const top=rows[0].recipe;
+const archived={name:'Tomato Pasta',ingredients:[[1,'pc','tomato'],[1,'tsp','chili']],steps:[],tags:[]};
+const changed={...top,steps:['Deep fry in butter']};
+const mixture=rankAllMeals([...ALL_SENIOR_RECIPES,archived,changed]);
+assert.equal(mixture.filter(r=>!r.assessment).length,2);
+assert.equal(mixture.find(r=>r.recipe===archived).flags.includes('Acidic ingredients'),true);
+assert.deepEqual(filterMealRanks(mixture,{query:'Tomato Pasta'}).map(r=>r.recipe.name),['Tomato Pasta']);
+assert.equal(filterMealRanks(mixture,{role:'meal'}).length,56);
+assert.equal(mealRankAssessment({...top,cal:99999}).rank,1);
+assert.equal(mealRankAssessment({...top,name:top.name.toUpperCase()}).rank,1);
+assert.equal(mealRankAssessment(changed),null);
+console.log('PASS 75 unique reviewed ranks; all roles, filters, estimates, matching images, and archive exclusion; no calorie dependency.');
