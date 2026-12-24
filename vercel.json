@@ -2,6 +2,23 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "headers": [
     {
+      "source": "/public-meals.json",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "https://salo-daily.ajmillertperez562.chatgpt.site"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {
@@ -33,7 +50,11 @@
       "destination": "/index.html"
     }
   ],
-  "functions": { "api/restaurants.js": { "maxDuration": 30 } },
+  "functions": {
+    "api/restaurants.js": {
+      "maxDuration": 30
+    }
+  },
   "buildCommand": "npm run build",
   "outputDirectory": "dist"
 }
